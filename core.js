@@ -97,7 +97,7 @@ async function api(accion, params) {
   try {
     r = await fetch(CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(cuerpo), redirect: 'follow' });
   } catch (e) {
-    throw new ErrorApi('Sin conexión con el servidor', true);
+    throw new ErrorApi(navigator.onLine === false ? 'Sin conexión a internet' : 'No se pudo contactar al servidor. Si recién se publicó, revisá que la implementación tenga acceso «Cualquier usuario».', true);
   }
   if (!r.ok) throw new ErrorApi('Error del servidor (' + r.status + ')', true);
   let j;
