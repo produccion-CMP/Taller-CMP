@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#d96b3a">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Taller CMP · Tablero</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css?v=2">
+  <script>try{var t=JSON.parse(localStorage.getItem('tcmp-tema'));if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
+  <script src="config.js?v=2"></script>
+</head>
+<body>
+  <div id="hud-bg" aria-hidden="true"></div>
+  <div id="cargador" class="on" role="status" aria-live="polite">
+    <div class="cg-orbe">
+      <svg viewBox="0 0 160 160" aria-hidden="true">
+        <circle class="o1" cx="80" cy="80" r="74"/>
+        <circle class="o2" cx="80" cy="80" r="62"/>
+        <circle class="o3" cx="80" cy="80" r="50"/>
+        <g class="o4"><circle cx="80" cy="6" r="4"/><circle cx="154" cy="80" r="3"/><circle cx="80" cy="154" r="3.5"/></g>
+      </svg>
+      <span class="logo-tile"><img src="logo-cmp.png" alt=""></span>
+    </div>
+    <p class="cg-titulo">TALLER CMP</p>
+    <p class="cg-txt" id="cgTxt">Iniciando…</p>
+    <div class="cg-barra"><i id="cgBarra"></i></div>
+  </div>
+  <div id="toploader"><span></span></div>
+
+  <header class="top">
+    <a class="brand" href="#/resumen">
+      <span class="logo-tile"><img src="logo-cmp.png" alt=""></span>
+      <div>Taller CMP<small>Órdenes de trabajo · Planta CEVIL / YB</small></div>
+    </a>
+    <nav class="nav" id="nav"></nav>
+    <div class="top-right">
+      <span class="actualizado" id="actualizado" title="Momento en que el servidor leyó la planilla"></span>
+      <button class="btn ghost icon" id="btnCalidad" hidden title="Calidad de datos" aria-label="Calidad de datos"></button>
+      <button class="btn ghost icon" id="btnRefrescar" title="Actualizar datos" aria-label="Actualizar datos"></button>
+      <button class="btn ghost icon" id="btnTema" title="Tema" aria-label="Cambiar tema"></button>
+      <button class="btn pri" id="btnInforme" hidden></button>
+      <button class="usuario-b" id="btnUsuario" aria-label="Menú de usuario"></button>
+      <div class="menu-usu" id="menuUsu" role="menu"></div>
+    </div>
+  </header>
+
+  <section class="filtros" id="filtros" aria-label="Filtros"></section>
+  <main id="app" aria-live="polite"></main>
+
+  <div id="drawer" class="drawer" aria-hidden="true"><div class="drawer-bg" data-cerrar></div><aside class="drawer-panel" role="dialog" aria-modal="true"></aside></div>
+  <div id="modal" class="modal" aria-hidden="true"><div class="modal-bg" data-cerrar></div><div class="modal-panel" role="dialog" aria-modal="true"></div></div>
+  <div id="tip" class="tip" role="tooltip"></div>
+  <div id="toasts"></div>
+  <div id="print-root"></div>
+  <div id="offscreen" aria-hidden="true"></div>
+
+  <script src="core.js?v=2" defer></script>
+  <script src="datos.js?v=2" defer></script>
+  <script src="graficos.js?v=2" defer></script>
+  <script src="vistas.js?v=2" defer></script>
+  <script src="informes.js?v=2" defer></script>
+  <script src="trabajo.js?v=2" defer></script>
+  <script src="admin.js?v=2" defer></script>
+  <script src="app.js?v=2" defer></script>
+</body>
+</html>
