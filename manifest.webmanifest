@@ -1,0 +1,25 @@
+{
+  "name": "Taller CMP",
+  "short_name": "Taller CMP",
+  "description": "Órdenes de trabajo y registro de avances del taller · Planta CEVIL / YB",
+  "start_url": "./#/resumen",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2f2f7",
+  "theme_color": "#d96b3a",
+  "lang": "es-AR",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

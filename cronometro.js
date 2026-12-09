@@ -1,0 +1,197 @@
+'use strict';
+
+const Crono = {
+  tic: 0,
+  cont: null,
+  clave() { return 'tcmp-crono-' + (Sesion.p ? Sesion.p.usuario : ''); },
+  estado() { const e = almacen.get(this.clave(), null); return e && typeof e === 'object' ? e : { estado: '' }; },
+  guardar(e) { almacen.set(this.clave(), e); },
+  hhmm(d) { return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); },
+  dur(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return String(Math.floor(s / 3600)).padStart(2, '0') + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  },
+  ot(id) { return App.M.ots.find(o => o.id === id); },
+  motivosPor(tipos) {
+    const todos = App.M.form.motivos;
+    return tipos ? todos.filter(m => tipos.includes(m.tipo)) : todos;
+  },
+  ultimoAvance(ot) {
+    const q = Cola.mios().filter(x => x.datos.ot === ot).pop();
+    if (q) return q.datos.avance;
+    const r = App.M.registros.filter(x => x.ot === ot).sort((a, b) => (b.fecha || 0) - (a.fecha || 0) || (b.ini || 0) - (a.ini || 0))[0];
+    return r ? r.avance : '';
+  },
+
+  montar(cont) {
+    this.cont = cont;
+    clearInterval(this.tic);
+    const e = this.estado();
+    if (!Sesion.p.operario) { cont.innerHTML = vacio('Tu usuario no tiene un operario vinculado. Pedile al administrador que lo vincule para usar el cronómetro.'); return; }
+    if (e.estado === 'corriendo' || e.estado === 'pausado') this.vistaActiva(e);
+    else this.vistaInicio();
+  },
+
+  vistaInicio() {
+    const F = App.M.form;
+    const ult = almacen.get('tcmp-ult-avance', {});
+    this.cont.innerHTML =
+      '<div class="cr-inicio">' +
+        '<label class="campo-f ancho"><span>¿En qué OT vas a trabajar?</span><select id="crOT">' + VTrabajo.opcionesOT(true) + '</select><small id="crOTinfo" class="muted"></small></label>' +
+        '<div class="campo-f ancho"><span>Máquina</span>' + this.chips('crMaq', F.maquinas, ult.maquina) + '</div>' +
+        '<div class="campo-f ancho"><span>Lugar</span>' + this.chips('crLug', ['Taller Cevil', 'Taller YB'], ult.lugar || 'Taller Cevil') + '</div>' +
+        '<button class="cr-play" id="crIniciar" aria-label="Iniciar"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><span>Iniciar</span></button>' +
+      '</div>';
+    this.enlazarChips();
+    $('#crOT').onchange = () => {
+      const o = this.ot($('#crOT').value);
+      $('#crOTinfo').textContent = o ? [o.desc, o.equipo, fmt1(o.hh) + ' h acumuladas'].filter(Boolean).join(' · ') : '';
+    };
+    $('#crIniciar').onclick = () => {
+      const ot = $('#crOT').value;
+      const maq = this.elegido('crMaq');
+      const lug = this.elegido('crLug');
+      if (!ot) { toast('Elegí la OT', 'warn'); return; }
+      if (!maq) { toast('Elegí la máquina', 'warn'); return; }
+      this.guardar({ estado: 'corriendo', ot, maquina: maq, lugar: lug, inicio: new Date().toISOString() });
+      almacen.set('tcmp-ult-avance', Object.assign(almacen.get('tcmp-ult-avance', {}), { maquina: maq, lugar: lug }));
+      toast('Cronómetro iniciado en ' + ot, 'ok', 2500);
+      this.montar(this.cont);
+    };
+  },
+
+  vistaActiva(e) {
+    const o = this.ot(e.ot);
+    const corriendo = e.estado === 'corriendo';
+    const desde = new Date(corriendo ? e.inicio : e.pausaDesde);
+    this.cont.innerHTML =
+      '<div class="cr-activo ' + (corriendo ? 'corre' : 'pausa') + '">' +
+        '<div class="cr-reloj"><svg viewBox="0 0 220 220" aria-hidden="true"><circle class="cr-pista" cx="110" cy="110" r="96"/><circle class="cr-seg" cx="110" cy="110" r="96" id="crArco"/><circle class="cr-orbita" cx="110" cy="110" r="106"/></svg>' +
+          '<div class="cr-centro"><small>' + (corriendo ? 'Trabajando' : 'En pausa') + '</small><b class="num" id="crTiempo">' + this.dur(Date.now() - desde) + '</b><span>' + (corriendo ? 'desde las ' : 'parado desde las ') + this.hhmm(desde) + '</span></div></div>' +
+        '<div class="cr-info"><b class="num">' + esc(e.ot) + '</b><p>' + esc(o ? o.desc : '') + '</p><div class="cr-tags">' + chip(e.maquina, Graficos.T().serie[2]) + chip(e.lugar, Graficos.T().serie[0]) + (corriendo ? '' : chip('Motivo: ' + e.motivoPausa, Graficos.T().motivo.Incidencia)) + '</div></div>' +
+        '<div class="cr-botones">' +
+          (corriendo
+            ? '<button class="btn grande warn-b" id="crPausa">' + this.ico('pausa') + 'Pausa / parada</button><button class="btn grande" id="crCambiar">' + this.ico('cambiar') + 'Cambiar de OT</button><button class="btn pri grande" id="crFin">' + this.ico('fin') + 'Finalizar</button>'
+            : '<button class="btn pri grande" id="crReanudar">' + this.ico('play') + 'Reanudar</button><button class="btn grande" id="crCambiar">' + this.ico('cambiar') + 'Otra OT</button><button class="btn grande" id="crSalir">' + this.ico('fin') + 'Terminar jornada</button>') +
+        '</div>' +
+      '</div>';
+    const arco = $('#crArco');
+    const L = 2 * Math.PI * 96;
+    arco.style.strokeDasharray = L;
+    const paso = () => {
+      const ms = Date.now() - desde.getTime();
+      const t = $('#crTiempo');
+      if (!t) { clearInterval(this.tic); return; }
+      t.textContent = this.dur(ms);
+      arco.style.strokeDashoffset = L * (1 - ((ms / 1000) % 60) / 60);
+    };
+    paso();
+    this.tic = setInterval(paso, 1000);
+    if (corriendo) {
+      $('#crPausa').onclick = () => this.modalParada('pausa');
+      $('#crCambiar').onclick = () => this.modalParada('cambiar');
+      $('#crFin').onclick = () => this.modalParada('fin');
+    } else {
+      $('#crReanudar').onclick = () => {
+        this.guardar({ estado: 'corriendo', ot: e.ot, maquina: e.maquina, lugar: e.lugar, inicio: new Date().toISOString() });
+        toast('Trabajo reanudado', 'ok', 2000);
+        this.montar(this.cont);
+      };
+      $('#crCambiar').onclick = () => this.modalOtraOT(e);
+      $('#crSalir').onclick = () => { this.guardar({ estado: '' }); toast('Jornada terminada', 'ok', 2500); this.montar(this.cont); };
+    }
+  },
+
+  modalParada(modo) {
+    const e = this.estado();
+    const ini = new Date(e.inicio);
+    const ahora = new Date();
+    const largo = ahora - ini > 16 * 3600000;
+    const finDef = largo ? new Date(ini.getTime() + 8 * 3600000) : ahora;
+    const tipos = modo === 'pausa' ? ['Incidencia', 'Laboral', 'Reinicio'] : modo === 'fin' ? ['Finalización', 'Laboral'] : null;
+    const motivos = this.motivosPor(tipos);
+    const pre = modo === 'fin' ? (motivos.find(m => m.tipo === 'Finalización') || motivos[0]) : modo === 'cambiar' ? (motivos.find(m => /paso/i.test(m.motivo)) || motivos[0]) : null;
+    const grupos = {};
+    motivos.forEach(m => { (grupos[m.tipo] = grupos[m.tipo] || []).push(m.motivo); });
+    const titulo = { pausa: 'Pausa / parada', fin: 'Finalizar tramo', cambiar: 'Cambiar de OT' }[modo];
+    const p = Modal.abrir('<h2>' + titulo + '</h2><p class="muted">Tramo de <b>' + esc(e.ot) + '</b> desde las ' + this.hhmm(ini) + ' (' + this.dur(ahora - ini) + ')</p>' +
+      (largo ? '<p class="txt-mal">El cronómetro quedó corriendo más de 16 horas. Corregí la hora real de fin.</p>' : '') +
+      '<form id="fParada" class="form" novalidate>' +
+      '<div class="campo-f ancho"><span>Motivo</span>' + Object.keys(grupos).map(g => '<div class="mot-g"><small>' + esc(g) + '</small><div class="chips" data-campo="motivo">' + grupos[g].map(m => '<button type="button" data-v="' + esc(m) + '" class="' + (pre && pre.motivo === m ? 'on' : '') + '">' + esc(m) + '</button>').join('') + '</div></div>').join('') + '</div>' +
+      '<label class="campo-f ancho"><span>¿Qué hiciste en este tramo?</span><textarea id="pTxt" rows="3" maxlength="500" required></textarea>' +
+        (this.ultimoAvance(e.ot) ? '<button type="button" class="btn ghost sm" id="pRep">Usar el último avance: «' + esc(this.ultimoAvance(e.ot).slice(0, 40)) + '…»</button>' : '') + '</label>' +
+      '<div class="campo-f ancho"><span>Máquina usada</span>' + this.chips('pMaq', App.M.form.maquinas, e.maquina) + '</div>' +
+      '<label class="campo-f"><span>Hora de fin</span><input type="time" id="pFin" value="' + this.hhmm(finDef) + '" required></label>' +
+      (modo === 'cambiar' ? '<label class="campo-f ancho"><span>Nueva OT</span><select id="pOT">' + VTrabajo.opcionesOT(true) + '</select></label>' : '') +
+      '<div class="acciones ancho"><button class="btn pri grande" id="pOk">' + ICON.ok + (modo === 'cambiar' ? 'Guardar y cambiar' : 'Guardar tramo') + '</button></div></form>', 'ancho');
+    $$('.chips[data-campo="motivo"] button', p).forEach(b => b.onclick = () => { $$('.chips[data-campo="motivo"] button', p).forEach(x => x.classList.toggle('on', x === b)); });
+    this.enlazarChips(p);
+    const rep = $('#pRep', p);
+    if (rep) rep.onclick = () => { $('#pTxt', p).value = this.ultimoAvance(e.ot); };
+    $('#fParada', p).onsubmit = ev => {
+      ev.preventDefault();
+      const motivo = ($('.chips[data-campo="motivo"] button.on', p) || {}).dataset;
+      const txt = $('#pTxt', p).value.trim();
+      const finStr = $('#pFin', p).value;
+      const nueva = modo === 'cambiar' ? $('#pOT', p).value : '';
+      if (!motivo || !motivo.v) { toast('Elegí el motivo', 'warn'); return; }
+      if (txt.length < 3) { toast('Contá brevemente qué hiciste', 'warn'); return; }
+      if (modo === 'cambiar' && !nueva) { toast('Elegí la nueva OT', 'warn'); return; }
+      if (modo === 'cambiar' && nueva === e.ot) { toast('Elegí una OT distinta', 'warn'); return; }
+      let fin = new Date(ini);
+      fin.setHours(Number(finStr.slice(0, 2)), Number(finStr.slice(3)), 0, 0);
+      if (fin < ini) fin = new Date(fin.getTime() + 86400000);
+      if (fin > new Date(Date.now() + 60000)) { toast('La hora de fin no puede ser futura', 'warn'); return; }
+      if (fin - ini > 16 * 3600000) { toast('El tramo no puede superar 16 horas', 'warn'); return; }
+      const maq = this.elegido('pMaq', p) || e.maquina;
+      const ok = this.registrarTramo(e, ini, fin, motivo.v, txt, maq);
+      Modal.cerrar();
+      if (modo === 'pausa') this.guardar({ estado: 'pausado', ot: e.ot, maquina: maq, lugar: e.lugar, pausaDesde: fin.toISOString(), motivoPausa: motivo.v });
+      else if (modo === 'cambiar') this.guardar({ estado: 'corriendo', ot: nueva, maquina: maq, lugar: e.lugar, inicio: fin.toISOString() });
+      else this.guardar({ estado: '' });
+      if (ok) toast(modo === 'cambiar' ? 'Tramo guardado. Ahora en ' + nueva : 'Tramo guardado', 'ok', 3000);
+      VTrabajo.listas();
+      this.montar(this.cont);
+    };
+  },
+
+  modalOtraOT(e) {
+    const p = Modal.abrir('<h2>Empezar otra OT</h2><form id="fOtra" class="form" novalidate><label class="campo-f ancho"><span>OT</span><select id="oOT">' + VTrabajo.opcionesOT(true) + '</select></label>' +
+      '<div class="campo-f ancho"><span>Máquina</span>' + this.chips('oMaq', App.M.form.maquinas, e.maquina) + '</div>' +
+      '<div class="acciones ancho"><button class="btn pri grande">' + this.ico('play') + 'Iniciar</button></div></form>');
+    this.enlazarChips(p);
+    $('#fOtra', p).onsubmit = ev => {
+      ev.preventDefault();
+      const ot = $('#oOT', p).value;
+      if (!ot) { toast('Elegí la OT', 'warn'); return; }
+      this.guardar({ estado: 'corriendo', ot, maquina: this.elegido('oMaq', p) || e.maquina, lugar: e.lugar, inicio: new Date().toISOString() });
+      Modal.cerrar();
+      this.montar(this.cont);
+    };
+  },
+
+  registrarTramo(e, ini, fin, motivo, avance, maquina) {
+    if (fin - ini < 60000) { toast('El tramo duró menos de un minuto: no se registra', 'warn', 4000); return false; }
+    const datos = { ot: e.ot, fecha: isoDia(ini), ini: this.hhmm(ini), fin: this.hhmm(fin), maquina: maquina, lugar: e.lugar, motivo: motivo, avance: avance, origen: 'cronometro' };
+    Cola.agregar('registrarAvance', datos, e.ot + ' · ' + fmtFC(ini) + ' ' + datos.ini + '–' + datos.fin + ' · ' + motivo);
+    almacen.set('tcmp-ult-avance', Object.assign(almacen.get('tcmp-ult-avance', {}), { maquina: maquina, lugar: e.lugar }));
+    Cola.procesar();
+    return true;
+  },
+
+  chips(id, lista, actual) {
+    return '<div class="chips" data-campo="' + id + '">' + lista.map(x => '<button type="button" class="' + (x === actual ? 'on' : '') + '" data-v="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>';
+  },
+  enlazarChips(raiz) {
+    $$('.chips[data-campo]:not([data-campo="motivo"]) button', raiz || this.cont).forEach(b => b.onclick = () => { $$('button', b.parentNode).forEach(x => x.classList.toggle('on', x === b)); });
+  },
+  elegido(id, raiz) { const b = $('.chips[data-campo="' + id + '"] button.on', raiz || this.cont); return b ? b.dataset.v : ''; },
+  ico(k) {
+    return {
+      play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>',
+      pausa: '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>',
+      fin: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>',
+      cambiar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg>'
+    }[k];
+  }
+};

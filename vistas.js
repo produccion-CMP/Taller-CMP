@@ -177,9 +177,11 @@ const VResumen = {
     abiertas.sort((a, b) => (a.fecha || hoy) - (b.fecha || hoy));
     $('#backlog').innerHTML = abiertas.length ? abiertas.map((o, i) => {
       const dias = o.fecha ? Math.max(0, Math.round((hoy - o.fecha) / DIA)) : null;
+      const vencida = o.fechaReq && o.fechaReq < hoy;
+      const req = o.fechaReq ? '<span class="req ' + (vencida ? 'mal' : '') + '">' + (vencida ? 'Vencida ' : 'Requerida ') + fmtFC(o.fechaReq).slice(0, 5) + '</span>' : '';
       return '<button class="fila-b" data-ot="' + esc(o.id) + '" style="--i:' + i + '">' +
         '<span class="dias num ' + (dias > 60 ? 'mal' : dias > 30 ? 'warn' : '') + '">' + (dias == null ? 's/f' : dias + 'd') + '</span>' +
-        '<span class="fb-txt"><b>' + esc(o.sinId ? 'Sin N° de OT' : o.id) + '</b><small>' + esc(o.desc || '–') + '</small><small class="faint">' + esc([o.equipo, o.sector, o.operario].filter(Boolean).join(' · ')) + '</small></span>' +
+        '<span class="fb-txt"><b>' + esc(o.sinId ? 'Sin N° de OT' : o.id) + req + '</b><small>' + esc(o.desc || '–') + '</small><small class="faint">' + esc([o.equipo, o.sector, o.operario].filter(Boolean).join(' · ')) + '</small></span>' +
         '<span class="fb-chips">' + chipCrit(o.criticidad) + chipEstado(o.estado) + '</span></button>';
     }).join('') : vacio('No hay OT abiertas con estos filtros');
     $$('#backlog .fila-b').forEach(b => b.onclick = () => Drawer.ot(b.dataset.ot));
@@ -407,13 +409,17 @@ const Drawer = {
       (o ? '<p>' + esc(o.desc) + '</p><div class="dr-chips">' + chipEstado(o.estado) + chipCrit(o.criticidad) + chip(o.tipo || '–', Graficos.colorTipo(o.tipo, T)) + '</div>' : '<p class="txt-mal">Esta OT tiene registros pero no figura en la hoja «O.T. Taller de YB».</p>') + '</header>';
     if (o) {
       html += '<div class="campos">' + campo('Fecha programada', fmtFC(o.fecha)) + campo('Sector', o.sector) + campo('Máquina/Equipo', o.equipo) + campo('Pieza', o.pieza) +
-        campo('Operario', o.operario) + campo('Puesto', o.puesto) + campo('Equipo de trabajo', o.equipoTrabajo !== 'Ninguno' ? o.equipoTrabajo : '') + campo('Lugar', o.lugar) + campo('OT mant. asociada', o.otMant) + '</div>';
+        campo('Operario', o.operario) + campo('Puesto', o.puesto) + campo('Equipo de trabajo', o.equipoTrabajo !== 'Ninguno' ? o.equipoTrabajo : '') + campo('Lugar', o.lugar) + campo('OT mant. asociada', o.otMant) + campo('Fecha requerida', o.fechaReq ? fmtFC(o.fechaReq) : '') + '</div>';
+      if (o.horasEst != null) {
+        const pct = o.horasEst > 0 ? o.hh / o.horasEst : 0;
+        html += '<div class="est"><div class="est-h"><span>Estimado vs real</span><b class="num">' + fmt1(o.hh) + ' / ' + fmt1(o.horasEst) + ' h</b></div><div class="est-barra"><i class="' + (pct > 1 ? 'mal' : pct > 0.85 ? 'warn' : '') + '" style="width:' + Math.min(100, pct * 100).toFixed(0) + '%"></i></div><small class="muted">' + (pct > 1 ? 'Excedido en ' + fmt1(o.hh - o.horasEst) + ' h (' + fmtPct(pct - 1) + ')' : 'Consumido ' + fmtPct(pct)) + '</small></div>';
+      }
     }
     html += '<div class="dr-res"><div><b class="num">' + fmt1(hh) + '</b><span>horas-hombre</span></div><div><b class="num">' + regs.length + '</b><span>tramos</span></div><div><b class="num">' +
       (regs.length ? Math.max(1, Math.round(((regs[regs.length - 1].fecha || 0) - (regs[0].fecha || 0)) / DIA) + 1) : 0) + '</b><span>días con avance</span></div></div>';
     if (regs.length) {
       html += '<h4>Avance diario</h4><ol class="timeline">' + regs.map((r, i) => '<li style="--i:' + i + '"><i style="background:' + (T.motivo[r.tipoMotivo] || T.motivo.Otro) + '"></i><div><div class="tl-h"><b>' + fmtFC(r.fecha) + '</b><span class="num">' + fmtHora(r.ini) + '–' + fmtHora(r.fin) + ' · ' + fmt1(r.horas) + ' h</span></div>' +
-        '<p>' + esc(r.avance || '–') + '</p><small>' + esc([r.operario, r.maquina, r.lugar].filter(Boolean).join(' · ')) + ' · <em>' + esc(r.motivo) + '</em></small></div></li>').join('') + '</ol>';
+        '<p>' + esc(r.avance || '–') + '</p><small>' + esc([r.operario, r.maquina, r.lugar].filter(Boolean).join(' · ')) + (r.asignado && r.operario && r.asignado !== r.operario ? ' · <b>asignado a ' + esc(r.asignado) + '</b>' : '') + ' · <em>' + esc(r.motivo) + '</em></small></div></li>').join('') + '</ol>';
     }
     if (cierres.length) {
       html += '<h4>Cierre</h4>' + cierres.map(k => '<div class="cierre"><p>' + esc(k.desc || '–') + '</p><div class="campos">' + campo('Operario', k.operario) + campo('Materiales', k.material) + campo('Cantidad', k.cant ? String(k.cant) : '') +
@@ -446,6 +452,5 @@ function mostrarCalidad() {
   const porHoja = {};
   q.forEach(x => { (porHoja[x.hoja] = porHoja[x.hoja] || []).push(x); });
   Modal.abrir('<h2>Calidad de datos</h2><p class="muted">Detectado automáticamente al leer la planilla. El tablero corrige errores de tipeo (Derscarga, Talle Cevil, Mantenimietno, Paso termiando) sin modificar la planilla.</p>' +
-    (q.length ? Object.keys(porHoja).map(h => '<h4>' + esc(h) + ' <small>(' + porHoja[h].length + ')</small></h4><ul class="calidad">' + porHoja[h].map(x => '<li><span class="num">Fila ' + x.fila + '</span>' + esc(x.problema) + '</li>').join('') + '</ul>').join('') : '<p>Sin observaciones.</p>') +
-    '<h4>Notas de estructura</h4><ul class="calidad"><li><span class="num">Registro</span>La columna «Tipo de Trabajo» contiene el equipo (Molde, Carro Buscador…); el tipo real se toma de la OT.</li><li><span class="num">Registro</span>La columna «Operario Asignado» contiene el solicitante (origen del trabajo).</li></ul>');
+    (q.length ? Object.keys(porHoja).map(h => '<h4>' + esc(h) + ' <small>(' + porHoja[h].length + ')</small></h4><ul class="calidad">' + porHoja[h].map(x => '<li><span class="num">Fila ' + x.fila + '</span>' + esc(x.problema) + '</li>').join('') + '</ul>').join('') : '<p>Sin observaciones.</p>'));
 }

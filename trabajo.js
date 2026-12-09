@@ -1,13 +1,16 @@
 'use strict';
 
 const VTrabajo = {
+  cronoMontado: false,
   montar() {
+    this.cronoMontado = false;
     const p = Sesion.p;
     const avance = puede('avance.propio', 'avance.todos');
     $('#app').innerHTML =
       '<div class="mt-hola" style="--i:0"><div><h2>Hola, ' + esc((p.nombre || '').split(' ')[0]) + '</h2><p class="muted">' + esc(p.rolNombre) + (p.operario ? ' · operario vinculado: <b>' + esc(p.operario) + '</b>' : '') + '</p></div><div class="mt-stats" id="mtStats"></div></div>' +
       '<div class="grid g-trabajo">' +
-        (avance ? tarjeta(1, 'hud', 'Registrar avance', 'Cada tramo de trabajo: desde que empezás hasta que parás', '<form id="fAvance" class="form" novalidate></form>') : '') +
+        (avance ? '<div class="col">' + tarjeta(1, 'hud cr-card', 'Cronómetro de tarea', 'Iniciá al empezar, pausá con el motivo y finalizá: el registro se arma solo. Funciona sin conexión.', '<div id="crono"></div>') +
+          tarjeta(2, 'plegable', 'Carga manual', 'Para corregir u olvidos del cronómetro', '<details id="detManual"><summary>Mostrar formulario</summary><form id="fAvance" class="form" novalidate></form></details>') + '</div>' : '') +
         '<div class="col">' +
           (avance ? tarjeta(2, '', 'Mis OT abiertas', 'Asignadas a vos en la planilla', '<div class="lista" id="misOT"></div>') : '') +
           (avance ? tarjeta(3, '', 'Mis últimos registros', '', '<div class="lista" id="misRegs"></div>') : '') +
@@ -20,6 +23,14 @@ const VTrabajo = {
   },
 
   actualizar() {
+    this.listas();
+    if ($('#crono') && !this.cronoMontado) { Crono.montar($('#crono')); this.cronoMontado = true; }
+    if ($('#fAvance')) this.formAvance();
+    if ($('#fCierre')) this.formCierre();
+    if ($('#fNuevaOT')) this.formNuevaOT();
+  },
+
+  listas() {
     const M = App.M;
     const p = Sesion.p;
     const yo = p.operario;
@@ -29,19 +40,20 @@ const VTrabajo = {
     const hMes = mios.filter(r => r.fecha && r.fecha >= mes0).reduce((s, r) => s + r.horas, 0);
     const hHoy = mios.filter(r => r.fecha && r.fecha.getTime() === h0.getTime()).reduce((s, r) => s + r.horas, 0);
     const misAbiertas = M.ots.filter(o => o.abierta && !o.sinId && yo && o.operario === yo);
+    if (!$('#mtStats')) return;
     $('#mtStats').innerHTML = yo ? [['Hoy', fmt1(hHoy) + ' h'], ['Este mes', fmt0(hMes) + ' h'], ['Mis OT abiertas', misAbiertas.length]].map(x => '<div><span>' + x[0] + '</span><b class="num">' + x[1] + '</b></div>').join('') : '';
-    if ($('#fAvance')) this.formAvance();
     if ($('#misOT')) {
       $('#misOT').innerHTML = misAbiertas.length ? misAbiertas.map((o, i) => '<button class="fila-b" data-ot="' + esc(o.id) + '" style="--i:' + i + '"><span class="dias num">' + fmt0(o.hh) + 'h</span><span class="fb-txt"><b>' + esc(o.id) + '</b><small>' + esc(o.desc) + '</small><small class="faint">' + esc([o.equipo, o.sector].filter(Boolean).join(' · ')) + '</small></span><span class="fb-chips">' + chipCrit(o.criticidad) + chipEstado(o.estado) + '</span></button>').join('')
         : vacio(yo ? 'No tenés OT abiertas asignadas' : 'Tu usuario no tiene operario vinculado');
       $$('#misOT .fila-b').forEach(b => b.onclick = () => { const s = $('#avOT'); if (s) { s.value = b.dataset.ot; s.dispatchEvent(new Event('change')); s.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
     }
     if ($('#misRegs')) {
-      $('#misRegs').innerHTML = mios.length ? mios.slice(0, 15).map((r, i) => '<button class="fila-b" data-ot="' + esc(r.ot) + '" style="--i:' + i + '"><span class="dias num">' + fmt1(r.horas) + 'h</span><span class="fb-txt"><b>' + esc(r.ot) + ' · ' + fmtFC(r.fecha) + '</b><small>' + esc(r.avance) + '</small><small class="faint">' + fmtHora(r.ini) + '–' + fmtHora(r.fin) + ' · ' + esc(r.maquina) + ' · ' + esc(r.motivo) + '</small></span></button>').join('') : vacio('Todavía no hay registros tuyos');
-      $$('#misRegs .fila-b').forEach(b => b.onclick = () => Drawer.ot(b.dataset.ot));
+      const pend = Cola.mios().filter(x => x.accion === 'registrarAvance').reverse().map((x, i) => '<button class="fila-b pendiente" data-cola="1" style="--i:' + i + '"><span class="dias num ' + (x.estado === 'error' ? 'mal' : 'warn') + '">' + (x.estado === 'error' ? '!' : '⏳') + '</span><span class="fb-txt"><b>' + esc(x.resumen) + '</b><small>' + esc(x.datos.avance) + '</small><small class="' + (x.estado === 'error' ? 'txt-mal' : 'faint') + '">' + (x.estado === 'error' ? esc(x.error) : 'Pendiente de envío') + '</small></span></button>').join('');
+      const enviados = mios.slice(0, 15).map((r, i) => '<button class="fila-b" data-ot="' + esc(r.ot) + '" style="--i:' + i + '"><span class="dias num">' + fmt1(r.horas) + 'h</span><span class="fb-txt"><b>' + esc(r.ot) + ' · ' + fmtFC(r.fecha) + '</b><small>' + esc(r.avance) + '</small><small class="faint">' + fmtHora(r.ini) + '–' + fmtHora(r.fin) + ' · ' + esc(r.maquina) + ' · ' + esc(r.motivo) + '</small></span></button>').join('');
+      $('#misRegs').innerHTML = pend + enviados || vacio('Todavía no hay registros tuyos');
+      $$('#misRegs .fila-b[data-ot]').forEach(b => b.onclick = () => Drawer.ot(b.dataset.ot));
+      $$('#misRegs .fila-b[data-cola]').forEach(b => b.onclick = () => Cola.modal());
     }
-    if ($('#fCierre')) this.formCierre();
-    if ($('#fNuevaOT')) this.formNuevaOT();
   },
 
   opcionesOT(soloAbiertas) {
@@ -107,10 +119,12 @@ const VTrabajo = {
       if (todos && $('#avOper', f)) datos.operario = $('#avOper', f).value;
       const falta = !datos.ot ? 'Elegí la OT' : !datos.maquina ? 'Elegí la máquina usada' : !datos.motivo ? 'Elegí el motivo de parada' : datos.avance.length < 3 ? 'Describí lo que hiciste' : '';
       if (falta) { toast(falta, 'warn'); return; }
-      await enviarForm($('#avEnviar', f), 'registrarAvance', datos, r => {
-        almacen.set('tcmp-ult-avance', { ini: datos.fin, fin: datos.fin === '14:00' ? '18:00' : '14:00', maquina: datos.maquina, lugar: datos.lugar });
-        return 'Avance registrado (' + fmt1(r.horas) + ' h)';
-      });
+      almacen.set('tcmp-ult-avance', { ini: datos.fin, fin: datos.fin === '14:00' ? '18:00' : '14:00', maquina: datos.maquina, lugar: datos.lugar });
+      Cola.agregar('registrarAvance', datos, datos.ot + ' · ' + datos.fecha.split('-').reverse().join('/') + ' ' + datos.ini + '–' + datos.fin + ' · ' + datos.motivo);
+      toast(navigator.onLine === false ? 'Guardado sin conexión: se envía al volver la señal' : 'Avance guardado, enviando…', 'ok', 3500);
+      this.formAvance();
+      this.listas();
+      await Cola.procesar();
     };
   },
 
@@ -153,7 +167,7 @@ const VTrabajo = {
       '<div class="campo-f ancho"><span>Solicitante</span>' + seg('solicitante', Datos.GRUPOS, 'Mantenimiento Industrial') + '</div>' +
       '<div class="campo-f ancho"><span>Tipo de trabajo</span>' + seg('tipo', ['Fabricación', 'Reparación', 'Modificación', 'Mecanizado', 'Mantenimiento'], 'Fabricación') + '</div>' +
       '<div class="campo-f"><span>Criticidad</span>' + seg('criticidad', ['Alta', 'Media', 'Baja'], 'Media') + '</div>' +
-      '<label class="campo-f"><span>Sector</span><input id="noSector" list="dlSector" required>' + dl('dlSector', L.sector) + '</label>' +
+      '<label class="campo-f"><span>Sector</span><select id="noSector" required><option value="">Elegí…</option>' + ((App.M.catalogos.Sector && App.M.catalogos.Sector.length) ? App.M.catalogos.Sector : L.sector).map(x => '<option>' + esc(x) + '</option>').join('') + '</select></label>' +
       '<label class="campo-f ancho"><span>Descripción de la tarea</span><textarea id="noDesc" rows="2" maxlength="300" required></textarea></label>' +
       '<label class="campo-f"><span>Máquina / equipo</span><input id="noEquipo" list="dlEquipo">' + dl('dlEquipo', F.equipos) + '</label>' +
       '<label class="campo-f"><span>Pieza</span><input id="noPieza" list="dlPieza">' + dl('dlPieza', F.piezas) + '</label>' +
@@ -161,6 +175,8 @@ const VTrabajo = {
       '<label class="campo-f"><span>Puesto</span><select id="noPuesto"><option value="">—</option>' + F.puestos.map(o => '<option>' + esc(o) + '</option>').join('') + '</select></label>' +
       '<label class="campo-f"><span>Equipo de trabajo</span><select id="noEqT">' + F.equiposTrabajo.map(o => '<option' + (o === 'Ninguno' ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select></label>' +
       '<label class="campo-f"><span>Lugar</span><select id="noLugar">' + ['Taller Cevil', 'Taller YB', 'Taller Cevil / YB'].map(o => '<option>' + o + '</option>').join('') + '</select></label>' +
+      '<label class="campo-f"><span>Horas estimadas <small class="faint">(opcional)</small></span><input id="noHoras" type="number" min="0" step="0.5" inputmode="decimal"></label>' +
+      '<label class="campo-f"><span>Fecha requerida <small class="faint">(opcional)</small></span><input id="noReq" type="date"></label>' +
       '<label class="campo-f"><span>OT mant. asociada</span><input id="noOtMant" placeholder="OTI-2612-001" pattern="OTI-\\d{4}-\\d{3}" maxlength="12"></label>' +
       '<div class="acciones ancho"><button class="btn pri" id="noEnviar">' + ICON.mas + 'Crear OT</button></div>';
     const elegido = n => { const b = $('.chips[data-campo="' + n + '"] button.on', f); return b ? b.dataset.v : ''; };
@@ -181,7 +197,8 @@ const VTrabajo = {
       const d = {
         fecha: $('#noFecha', f).value, solicitante: elegido('solicitante'), tipo: elegido('tipo'), criticidad: elegido('criticidad'),
         sector: $('#noSector', f).value.trim(), desc: $('#noDesc', f).value.trim(), equipo: $('#noEquipo', f).value.trim(), pieza: $('#noPieza', f).value.trim(),
-        operario: $('#noOper', f).value, puesto: $('#noPuesto', f).value, equipoTrabajo: $('#noEqT', f).value, lugar: $('#noLugar', f).value, otMant: $('#noOtMant', f).value.trim()
+        operario: $('#noOper', f).value, puesto: $('#noPuesto', f).value, equipoTrabajo: $('#noEqT', f).value, lugar: $('#noLugar', f).value, otMant: $('#noOtMant', f).value.trim(),
+        horasEstimadas: $('#noHoras', f).value, fechaRequerida: $('#noReq', f).value
       };
       const falta = !d.fecha ? 'Falta la fecha' : !d.sector ? 'Falta el sector' : d.desc.length < 3 ? 'Falta la descripción' : (d.otMant && !/^OTI-\d{4}-\d{3}$/i.test(d.otMant)) ? 'OT mant. asociada: formato OTI-AAMM-NNN' : '';
       if (falta) { toast(falta, 'warn'); return; }

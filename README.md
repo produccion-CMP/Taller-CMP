@@ -7,10 +7,18 @@ Tablero y registro de órdenes de trabajo del taller (Planta CEVIL / YB). Es una
 |---|---|
 | **Lector** | Resumen, Equipo y máquinas, Registros. Los nombres de operarios se ven anonimizados («Operario A»…) |
 | **Operario** | Lo mismo que el lector + **registrar su propio avance** (los últimos 7 días, sin superponer tramos) |
-| **Encargado de matricería** | Todo lo de lectura con nombres reales, avance de cualquier operario, cerrar y crear OT, **informes** (PDF y correo) y auditoría |
+| **Encargado de matricería y taller** | Todo lo de lectura con nombres reales, avance de cualquier operario, cerrar y crear OT, **informes** (PDF y correo), **catálogos** y auditoría |
 | **Administrador** | Todo, incluida la gestión de usuarios y permisos |
 
 A cada usuario se le pueden **dar o quitar permisos puntuales** sin cambiarle el rol. Los informes solo están disponibles para el administrador y el encargado: el servidor los bloquea para cualquier otro rol aunque se intenten otorgar.
+
+## Mi trabajo: cronómetro y modo sin conexión
+- **Cronómetro de tarea**: el operario elige la OT y la máquina y toca *Iniciar*. *Pausa / parada* pide el motivo y qué hizo, y genera el registro del tramo. *Reanudar* abre un tramo nuevo, *Cambiar de OT* cierra el actual y arranca otro, y *Finalizar* cierra el día. El estado se guarda en el celular, así que sobrevive a recargas y a que se apague la pantalla.
+- **Sin conexión**: los tramos quedan en una cola local y se envían solos cuando vuelve la señal (aviso «Pendientes» en el encabezado). Cada envío lleva un ID único y el servidor descarta los duplicados, así que reintentar nunca duplica registros. La app abre sin red con la última copia de los datos y se puede instalar como app desde el navegador del celular.
+- Los tiempos entre tramos (pausas) quedan registrados de forma natural, lo que permite medir el tiempo perdido por motivo.
+
+## Catálogos (Admin › Catálogos · administrador y encargado)
+Matriz de competencias editable, máquinas (alta, cambio de nombre y baja si no tienen registros), operarios (alta y cambio de nombre), motivos de parada (alta, edición de nombre y tipo, baja si no se usan) y listas desplegables de Sector y Lugar. **Renombrar actualiza todo el historial.** La hoja `Maquinas` se sigue armando sola desde la fila 4 de `Operarios`.
 
 ## Seguridad
 - Las claves se guardan con sal y hash (HMAC-SHA256 iterado) en la hoja oculta `_Usuarios`. Nunca se guardan en texto.
@@ -25,7 +33,9 @@ A cada usuario se le pueden **dar o quitar permisos puntuales** sin cambiarle el
 2. **Recomendado:** reemplazá tu `Código.gs` por `apps-script/Codigo-OT-corregido.gs` (ver más abajo).
 3. En *Configuración del proyecto*, confirmá que la zona horaria sea `America/Argentina/Buenos_Aires`.
 4. Ejecutá `configurar()` y autorizá los permisos. En el registro de ejecución aparecen el usuario `admin` y su **clave temporal**.
-5. *Implementar › Nueva implementación › Aplicación web*. Elegí *Ejecutar como: yo* y *Acceso: cualquier usuario*, y copiá la URL `/exec` en `config.js`.
+5. *Implementar › Nueva implementación › Aplicación web*. Elegí *Ejecutar como: yo* y *Acceso: **cualquier usuario***, y copiá la URL `/exec` en `config.js`. Si elegís otro acceso, la app muestra «No se pudo contactar al servidor».
+   - Para aplicar las mejoras de la base sin volver a crear usuarios, ejecutá `actualizarBase()`. Agrega las listas desplegables y la hoja oculta `_Listas`, las columnas opcionales «Horas estimadas» y «Fecha requerida», y corrige errores de tipeo conocidos. Se puede ejecutar varias veces sin problema.
+   - `repararReferenciasOT()` corrige los registros que quedaron con códigos de OT renumerados. Solo cambia un código si no existe en la hoja de OT y su destino sí existe.
 6. Ingresá como `admin`, cambiá la clave y creá los usuarios desde **Admin**. Vinculá cada operario con su nombre tal como figura en la planilla.
 7. Cargá los correos autorizados para informes en *Propiedades del script › DESTINATARIOS*.
 

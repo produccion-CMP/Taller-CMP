@@ -5,7 +5,7 @@ const VISTAS = {
   equipo: { v: VEquipo, t: 'Equipo y máquinas', ok: () => puede('ver.equipo') },
   registros: { v: VRegistros, t: 'Registros', ok: () => puede('ver.registros') },
   trabajo: { v: VTrabajo, t: 'Mi trabajo', ok: () => puede('avance.propio', 'avance.todos', 'ot.cerrar', 'ot.crear') },
-  admin: { v: VAdmin, t: 'Admin', ok: () => puede('admin.usuarios', 'admin.auditoria') }
+  admin: { v: VAdmin, t: 'Admin', ok: () => puede('admin.usuarios', 'admin.auditoria', 'catalogo.editar') }
 };
 
 const Cargador = {
@@ -120,6 +120,9 @@ function pantallaLogin(msg) {
 }
 
 function salir(msg) {
+  const pend = Sesion.p ? Cola.mios().length : 0;
+  if (pend) msg = (msg ? msg + ' ' : '') + 'Quedan ' + pend + ' registro(s) sin enviar: se mandan cuando vuelvas a ingresar con este usuario.';
+  Instantanea.borrar();
   Sesion.cerrar();
   App.M = null;
   Modal.cerrar();
@@ -140,7 +143,18 @@ async function cargar(forzar, silencioso) {
     t2 = setTimeout(() => Cargador.paso('Descargando órdenes y registros…', 58), 1600);
   }
   try {
-    const crudo = await api('datos', { forzar: !!forzar });
+    let crudo;
+    let local = null;
+    try {
+      crudo = await api('datos', { forzar: !!forzar });
+      Instantanea.guardar(crudo);
+    } catch (e) {
+      local = e.auth !== false ? Instantanea.leer() : null;
+      if (!local) throw e;
+      crudo = local.crudo;
+    }
+    App.offline = !!local;
+    document.body.classList.toggle('datos-locales', !!local);
     clearTimeout(t1);
     clearTimeout(t2);
     Cargador.paso('Procesando órdenes de trabajo…', 76);
@@ -149,7 +163,7 @@ async function cargar(forzar, silencioso) {
     Sesion.perfil(crudo.perfil);
     Cargador.paso('Armando el tablero…', 92);
     const g = App.M.generado;
-    $('#actualizado').textContent = 'Datos: ' + fmtF(g) + ' ' + fmtHora(g.getHours() * 60 + g.getMinutes());
+    $('#actualizado').textContent = (App.offline ? 'Sin conexión · datos del ' : 'Datos: ') + fmtF(g) + ' ' + fmtHora(g.getHours() * 60 + g.getMinutes());
     const nq = App.M.calidad.length;
     $('#btnCalidad').classList.toggle('alerta', nq > 0);
     $('#btnCalidad').dataset.n = nq || '';
@@ -157,8 +171,11 @@ async function cargar(forzar, silencioso) {
     BarraFiltros.render();
     irA(rutaActual());
     Cargador.ocultar();
-    if (forzar && !silencioso) toast('Datos actualizados', 'ok', 2000);
-    if (Sesion.p.cambiarClave) modalClave(true);
+    if (App.offline && !silencioso) toast('Sin conexión: mostrando la última copia guardada. Lo que registres se envía al volver la señal.', 'warn', 6000);
+    else if (forzar && !silencioso) toast('Datos actualizados', 'ok', 2000);
+    if (Sesion.p.cambiarClave && !App.offline) modalClave(true);
+    Cola.indicador();
+    if (!App.offline) Cola.procesar();
   } catch (e) {
     clearTimeout(t1);
     clearTimeout(t2);
@@ -227,6 +244,9 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btnCalidad').onclick = () => { if (App.M) mostrarCalidad(); };
   $('#btnInforme').onclick = () => { if (App.M && puede('informe.generar')) Informes.abrir(); };
   $('#btnUsuario').onclick = e => { e.stopPropagation(); menuUsuario(); };
+  $('#btnCola').onclick = () => Cola.modal();
+  Cola.iniciar();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('Sin modo offline:', e.message));
   document.addEventListener('click', e => { const m = $('#menuUsu'); if (m.classList.contains('on') && !m.contains(e.target)) m.classList.remove('on'); });
   Filtros.cargar();
 

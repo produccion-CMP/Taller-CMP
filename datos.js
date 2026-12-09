@@ -107,7 +107,8 @@ const Datos = (() => {
         fecha: ['fechaprogramada', 'fecha'], id: ['not', 'nroot', 'numeroot'], desc: ['descripciondetarea', 'descripcion'],
         solicitante: ['solicitante'], puesto: ['maquina'], operario: ['operario'], equipoTrabajo: ['equipodetrabajo'],
         sector: ['sector'], equipo: ['maquinaequipo'], pieza: ['piezas', 'pieza'], tipo: ['tipodetrabajo'],
-        criticidad: ['criticidad'], lugar: ['lugardetrabajo'], otMant: ['otmantasoc'], estado: ['estado']
+        criticidad: ['criticidad'], lugar: ['lugardetrabajo'], otMant: ['otmantasoc'], estado: ['estado'],
+        horasEst: ['horasestimadas'], fechaReq: ['fecharequerida']
       });
       tOT.slice(1).forEach((f, i) => {
         if (vacia(f)) return;
@@ -123,7 +124,9 @@ const Datos = (() => {
           tipo: corregir('tipo', tipoCrudo) || tipoDeSufijo(id), criticidad: corregir('criticidad', val(f, c.criticidad)),
           lugar: corregir('lugar', val(f, c.lugar)), otMant: limpio(val(f, c.otMant)),
           estado: corregir('estado', val(f, c.estado)) || 'Pendiente',
-          hh: 0, tramos: 0, cierre: null, fin: null, primerTramo: null, ultimoTramo: null
+          hh: 0, tramos: 0, cierre: null, fin: null, primerTramo: null, ultimoTramo: null,
+          horasEst: (() => { const n = Number(limpio(val(f, c.horasEst)).replace(/\./g, '').replace(',', '.')); return limpio(val(f, c.horasEst)) && isFinite(n) ? n : null; })(),
+          fechaReq: parseFecha(val(f, c.fechaReq))
         };
         o.abierta = o.estado !== 'Entregado';
         if (!id) nota('O.T. Taller de YB', i + 2, 'Fila sin N° de OT');
@@ -144,7 +147,7 @@ const Datos = (() => {
     const tReg = H['RegistroProgresoDiario'] || [];
     if (tReg.length) {
       const c = columnas(tReg[0], {
-        ot: ['not'], solicitante: ['operarioasignado'], sector: ['sector'], equipo: ['tipodetrabajo'], maquina: ['maquinausada'],
+        ot: ['not'], asignado: ['operarioasignado'], sector: ['sector'], tipo: ['tipodetrabajo'], maquina: ['maquinausada'],
         operario: ['operario'], fecha: ['fecha'], ini: ['horainicio', 'horaincio'], avance: ['descripciondeavance'],
         fin: ['horaparada'], motivo: ['motivoparada'], lugar: ['lugardetrabajo']
       });
@@ -167,14 +170,15 @@ const Datos = (() => {
         if (ot && !o) nota('RegistroProgresoDiario', i + 2, 'OT ' + ot + ' no existe en el maestro de OT');
         const r = {
           ot, fecha, ini, fin, horas,
-          grupo: o ? o.grupo : grupoDe(ot, val(f, c.solicitante)),
+          grupo: o ? o.grupo : grupoDe(ot, ''),
+          asignado: limpio(val(f, c.asignado)) || (o ? o.operario : ''),
           sector: corregir('sector', val(f, c.sector)) || (o ? o.sector : ''),
-          equipo: limpio(val(f, c.equipo)) || (o ? o.equipo : ''),
+          equipo: o ? o.equipo : '',
           maquina: limpio(val(f, c.maquina)), operario: limpio(val(f, c.operario)),
           avance: limpio(val(f, c.avance)), motivo,
           tipoMotivo: motivoTipo.get(clave(motivo)) || (motivo ? 'Otro' : ''),
           lugar: corregir('lugar', val(f, c.lugar)),
-          tipo: o ? o.tipo : tipoDeSufijo(ot),
+          tipo: (o && o.tipo) || corregir('tipo', val(f, c.tipo)) || tipoDeSufijo(ot),
           criticidad: o ? o.criticidad : '', estado: o ? o.estado : ''
         };
         registros.push(r);
@@ -247,6 +251,8 @@ const Datos = (() => {
 
     return {
       ots, registros, cierres, competencias, calidad,
+      catalogos: crudo.listas || {},
+      tiposMotivo: crudo.tiposMotivo || ['Incidencia', 'Laboral', 'Finalización', 'Reinicio'],
       form: {
         maquinas, motivos, operarios: operariosForm,
         puestos: unicos(ots.map(o => o.puesto)),
