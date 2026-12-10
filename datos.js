@@ -105,7 +105,7 @@ const Datos = (() => {
     if (tOT.length) {
       const c = columnas(tOT[0], {
         fecha: ['fechaprogramada', 'fecha'], id: ['not', 'nroot', 'numeroot'], desc: ['descripciondetarea', 'descripcion'],
-        solicitante: ['solicitante'], puesto: ['maquina'], operario: ['operario'], equipoTrabajo: ['equipodetrabajo'],
+        solicitante: ['solicitante'], puesto: ['puesto', 'maquina'], operario: ['operario'], equipoTrabajo: ['equipodetrabajo'],
         sector: ['sector'], equipo: ['maquinaequipo'], pieza: ['piezas', 'pieza'], tipo: ['tipodetrabajo'],
         criticidad: ['criticidad'], lugar: ['lugardetrabajo'], otMant: ['otmantasoc'], estado: ['estado'],
         horasEst: ['horasestimadas'], fechaReq: ['fecharequerida']
@@ -116,8 +116,8 @@ const Datos = (() => {
         const fecha = parseFecha(val(f, c.fecha));
         const tipoCrudo = limpio(val(f, c.tipo));
         const o = {
-          id: id || 'SIN-N°-' + (i + 2), sinId: !id, fecha,
-          desc: limpio(val(f, c.desc)), grupo: grupoDe(id, val(f, c.solicitante)),
+          id: id || 'PRE-' + (i + 2), sinId: !id, fila: i + 2, fecha,
+          desc: limpio(val(f, c.desc)), grupo: grupoDe(id, val(f, c.solicitante)), solicitante: GRUPOS.includes(corregir('grupo', val(f, c.solicitante))) ? corregir('grupo', val(f, c.solicitante)) : '',
           puesto: limpio(val(f, c.puesto)), operario: limpio(val(f, c.operario)),
           equipoTrabajo: limpio(val(f, c.equipoTrabajo)), sector: corregir('sector', val(f, c.sector)),
           equipo: limpio(val(f, c.equipo)), pieza: corregir('pieza', val(f, c.pieza)),
@@ -129,8 +129,7 @@ const Datos = (() => {
           fechaReq: parseFecha(val(f, c.fechaReq))
         };
         o.abierta = o.estado !== 'Entregado';
-        if (!id) nota('O.T. Taller de YB', i + 2, 'Fila sin N° de OT');
-        if (!fecha) nota('O.T. Taller de YB', i + 2, 'Fila sin fecha programada válida');
+        if (!id && fecha && limpio(val(f, c.lugar))) nota('O.T. Taller de YB', i + 2, 'Fila completa pero sin N° de OT');
         if (clave(tipoCrudo) === 'mantenimietno') nota('O.T. Taller de YB', i + 2, 'Tipo de trabajo mal escrito («Mantenimietno»)');
         if (id && otPorId.has(id)) nota('O.T. Taller de YB', i + 2, 'N° de OT repetido: ' + id);
         if (o.otMant && !/^OTI-\d{4}-\d{3}$/.test(o.otMant)) nota('O.T. Taller de YB', i + 2, 'OT de mantenimiento asociada con formato distinto: ' + o.otMant);
@@ -195,7 +194,7 @@ const Datos = (() => {
     const tCie = H['TrabajosRealizados'] || [];
     if (tCie.length) {
       const c = columnas(tCie[0], {
-        ot: ['not'], puesto: ['maquina'], operario: ['operario'], desc: ['descripciondeltrabajorealizado', 'descripcion'],
+        ot: ['not'], puesto: ['puesto', 'maquina'], operario: ['operario'], desc: ['descripciondeltrabajorealizado', 'descripcion'],
         material: ['repuestosmaterialeseinsumosconsumidos', 'repuestos'], cant: ['cantidad'],
         ini: ['fechahorainicio'], fin: ['fechahorafin'], total: ['tiempototal']
       });
@@ -252,6 +251,7 @@ const Datos = (() => {
     return {
       ots, registros, cierres, competencias, calidad,
       catalogos: crudo.listas || {},
+      equipos: (crudo.equipos || []).map(x => ({ equipo: x[0], sector: x[1] })),
       tiposMotivo: crudo.tiposMotivo || ['Incidencia', 'Laboral', 'Finalización', 'Reinicio'],
       form: {
         maquinas, motivos, operarios: operariosForm,

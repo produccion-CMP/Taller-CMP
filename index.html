@@ -13,10 +13,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=4">
+  <link rel="stylesheet" href="app.css?v=5">
   <script>try{var t=JSON.parse(localStorage.getItem('tcmp-tema'));if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
-  <script src="config.js?v=4"></script>
+  <script src="config.js?v=5"></script>
 </head>
 <body>
   <div id="hud-bg" aria-hidden="true"></div>
@@ -49,7 +49,8 @@
       <button class="btn ghost icon" id="btnRefrescar" title="Actualizar datos" aria-label="Actualizar datos"></button>
       <button class="btn ghost icon" id="btnTema" title="Tema" aria-label="Cambiar tema"></button>
       <button class="btn pri" id="btnInforme" hidden></button>
-      <button class="usuario-b" id="btnUsuario" aria-label="Menú de usuario"></button>
+      <button class="btn ingresar-b" id="btnIngresar" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg><span>Ingresar</span></button>
+      <button class="usuario-b" id="btnUsuario" aria-label="Menú de usuario" hidden></button>
       <div class="menu-usu" id="menuUsu" role="menu"></div>
     </div>
   </header>
@@ -64,15 +65,17 @@
   <div id="print-root"></div>
   <div id="offscreen" aria-hidden="true"></div>
 
-  <script src="core.js?v=4" defer></script>
-  <script src="datos.js?v=4" defer></script>
-  <script src="graficos.js?v=4" defer></script>
-  <script src="vistas.js?v=4" defer></script>
-  <script src="informes.js?v=4" defer></script>
-  <script src="cola.js?v=4" defer></script>
-  <script src="cronometro.js?v=4" defer></script>
-  <script src="trabajo.js?v=4" defer></script>
-  <script src="admin.js?v=4" defer></script>
-  <script src="app.js?v=4" defer></script>
+  <script src="core.js?v=5" defer></script>
+  <script src="datos.js?v=5" defer></script>
+  <script src="graficos.js?v=5" defer></script>
+  <script src="vistas.js?v=5" defer></script>
+  <script src="informes.js?v=5" defer></script>
+  <script src="cola.js?v=5" defer></script>
+  <script src="cronometro.js?v=5" defer></script>
+  <script src="trabajo.js?v=5" defer></script>
+  <script src="combo.js?v=5" defer></script>
+  <script src="ordenes.js?v=6" defer></script>
+  <script src="admin.js?v=6" defer></script>
+  <script src="app.js?v=5" defer></script>
 </body>
 </html>

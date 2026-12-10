@@ -198,8 +198,7 @@ const VEquipo = {
       '<div class="grid g2">' +
         tarjeta(2, '', 'Motivos de parada', 'Por qué terminó cada tramo · cantidad y % de tramos', lienzo('cMot', 300) + '<div class="ley-motivos" id="leyMot"></div>') +
         tarjeta(3, '', 'Lectura de paradas', '', '<div id="lecturaMot" class="lectura"></div>') +
-      '</div>' +
-      tarjeta(4, 'hud', 'Competencias vs uso real', 'Color = nivel de competencia (0–5, hoja Operarios) · número = horas de uso en el período', '<div id="heat" class="heat-wrap"></div>');
+      '</div>';
   },
   actualizar() {
     const M = App.M;
@@ -243,34 +242,9 @@ const VEquipo = {
       '<div class="lect-num"><b class="num">' + fmtPct(inc.length / n) + '</b><span>de los tramos terminaron por una <b>incidencia</b> (' + inc.length + ' de ' + n + ')</span></div>' +
       (porMotInc.length ? '<p>Principal: <b>' + esc(porMotInc[0][0]) + '</b> con ' + porMotInc[0][1] + ' tramos (' + fmtPct(porMotInc[0][1] / inc.length) + ' de las incidencias).</p>' : '') +
       (porOpInc.length ? '<p>Operario más afectado: <b>' + esc(porOpInc[0][0]) + '</b> (' + porOpInc[0][1] + ' tramos).</p>' : '') +
-      '<p class="nota">El motivo indica por qué terminó el tramo, no cuánto tiempo se perdió. Para medir horas perdidas habría que registrar la hora de reanudación.</p>'
+      '<p class="nota">El motivo indica por qué terminó el tramo. Con el cronómetro, el tiempo entre una pausa y la reanudación queda registrado y permite medir horas perdidas por motivo.</p>'
     ) : vacio();
 
-    const comp = M.competencias;
-    if (!comp.operarios.length) { $('#heat').innerHTML = vacio(puede('ver.personal') ? 'No se encontró la matriz de competencias' : 'Disponible para usuarios con permiso para ver datos del personal'); return; }
-    const uso = new Map();
-    regs.forEach(x => { const kk = x.operario + '|' + x.maquina; uso.set(kk, (uso.get(kk) || 0) + x.horas); });
-    const ops = comp.operarios.filter(o => o.nombre.toLowerCase() !== 'tercero' && (F.operario.length === 0 || F.operario.includes(o.nombre)));
-    let html = '<div class="heat" style="--cols:' + comp.maquinas.length + '"><div class="hc h0"></div>' +
-      comp.maquinas.map(m => '<div class="hc hm"><span>' + esc(m) + '</span></div>').join('');
-    ops.forEach((o, ri) => {
-      html += '<div class="hc ho">' + esc(o.nombre) + '</div>';
-      comp.maquinas.forEach(m => {
-        const nv = Math.max(0, Math.min(5, Math.round(o.niveles[m] || 0)));
-        const h = uso.get(o.nombre + '|' + m) || 0;
-        const riesgo = h > 0 && nv <= 2;
-        html += '<div class="hc hv' + (riesgo ? ' riesgo' : '') + '" style="--i:' + ri + ';background:' + T.seq[nv] + ';color:' + T.seqTx[nv] + '" data-op="' + esc(o.nombre) + '" data-m="' + esc(m) + '" data-n="' + nv + '" data-h="' + h.toFixed(1) + '">' +
-          (h > 0 ? '<b class="num">' + fmt0(h) + '</b>' : (nv ? '' : '<span class="faint">·</span>')) + '</div>';
-      });
-    });
-    html += '</div><div class="heat-ley"><span>Competencia</span>' + [0, 1, 2, 3, 4, 5].map(i => '<i style="background:' + (i ? T.seq[i] : 'transparent') + '" class="' + (i ? '' : 'cero') + '">' + i + '</i>').join('') +
-      '<span class="riesgo-ley"><i></i>Usa la máquina con competencia ≤ 2</span></div>';
-    $('#heat').innerHTML = html;
-    $$('#heat .hv').forEach(c => {
-      c.onmouseenter = e => Tip.mostrar('<div class="tip-t">' + esc(c.dataset.op) + ' · ' + esc(c.dataset.m) + '</div><div class="tip-fila"><span>Competencia</span><b>' + c.dataset.n + ' / 5</b></div><div class="tip-fila"><span>Uso en el período</span><b>' + fmtH(Number(c.dataset.h)) + '</b></div>', e.clientX, e.clientY);
-      c.onmousemove = e => Tip.mostrar($('#tip').innerHTML, e.clientX, e.clientY);
-      c.onmouseleave = () => Tip.ocultar();
-    });
   }
 };
 
@@ -404,8 +378,9 @@ const Drawer = {
     const T = Graficos.T();
     const campo = (t, v) => v ? '<div class="campo"><span>' + t + '</span><b>' + esc(v) + '</b></div>' : '';
     const hh = regs.reduce((s, r) => s + r.horas, 0);
-    let html = '<header class="dr-h"><span class="dr-grupo" style="--c:' + Graficos.colorGrupo(o ? o.grupo : 'Otros', T) + '">' + esc(o ? (Datos.GRUPO_CORTO[o.grupo] || o.grupo) : 'Sin maestro') + '</span>' +
-      '<h2 class="num">' + esc(o && o.sinId ? 'OT sin número' : id) + '</h2>' +
+    const editar = o && puede('ot.crear') ? '<button class="btn sm dr-editar" id="drEditar">' + ICON.editar + 'Editar</button>' : '';
+    let html = editar + '<header class="dr-h"><span class="dr-grupo" style="--c:' + Graficos.colorGrupo(o ? o.grupo : 'Otros', T) + '">' + esc(o ? (Datos.GRUPO_CORTO[o.grupo] || o.grupo) : 'Sin maestro') + '</span>' +
+      '<h2 class="num">' + esc(o && o.sinId ? 'Pre-OT (sin código)' : id) + '</h2>' +
       (o ? '<p>' + esc(o.desc) + '</p><div class="dr-chips">' + chipEstado(o.estado) + chipCrit(o.criticidad) + chip(o.tipo || '–', Graficos.colorTipo(o.tipo, T)) + '</div>' : '<p class="txt-mal">Esta OT tiene registros pero no figura en la hoja «O.T. Taller de YB».</p>') + '</header>';
     if (o) {
       html += '<div class="campos">' + campo('Fecha programada', fmtFC(o.fecha)) + campo('Sector', o.sector) + campo('Máquina/Equipo', o.equipo) + campo('Pieza', o.pieza) +
@@ -417,15 +392,17 @@ const Drawer = {
     }
     html += '<div class="dr-res"><div><b class="num">' + fmt1(hh) + '</b><span>horas-hombre</span></div><div><b class="num">' + regs.length + '</b><span>tramos</span></div><div><b class="num">' +
       (regs.length ? Math.max(1, Math.round(((regs[regs.length - 1].fecha || 0) - (regs[0].fecha || 0)) / DIA) + 1) : 0) + '</b><span>días con avance</span></div></div>';
-    if (regs.length) {
+    if (regs.length && puede('ver.registros')) {
       html += '<h4>Avance diario</h4><ol class="timeline">' + regs.map((r, i) => '<li style="--i:' + i + '"><i style="background:' + (T.motivo[r.tipoMotivo] || T.motivo.Otro) + '"></i><div><div class="tl-h"><b>' + fmtFC(r.fecha) + '</b><span class="num">' + fmtHora(r.ini) + '–' + fmtHora(r.fin) + ' · ' + fmt1(r.horas) + ' h</span></div>' +
         '<p>' + esc(r.avance || '–') + '</p><small>' + esc([r.operario, r.maquina, r.lugar].filter(Boolean).join(' · ')) + (r.asignado && r.operario && r.asignado !== r.operario ? ' · <b>asignado a ' + esc(r.asignado) + '</b>' : '') + ' · <em>' + esc(r.motivo) + '</em></small></div></li>').join('') + '</ol>';
     }
-    if (cierres.length) {
+    if (cierres.length && puede('ver.registros')) {
       html += '<h4>Cierre</h4>' + cierres.map(k => '<div class="cierre"><p>' + esc(k.desc || '–') + '</p><div class="campos">' + campo('Operario', k.operario) + campo('Materiales', k.material) + campo('Cantidad', k.cant ? String(k.cant) : '') +
         campo('Inicio', k.ini ? fmtFC(k.ini) + ' ' + fmtHora(k.ini.getHours() * 60 + k.ini.getMinutes()) : '') + campo('Fin', k.fin ? fmtFC(k.fin) + ' ' + fmtHora(k.fin.getHours() * 60 + k.fin.getMinutes()) : '') + campo('Tiempo total', fmt1(k.horas) + ' h') + '</div></div>').join('');
     }
     this.abrir(html);
+    const b = $('#drEditar');
+    if (b) b.onclick = () => { this.cerrar(); EditorOT.abrir(o); };
   }
 };
 

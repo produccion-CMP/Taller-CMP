@@ -11,7 +11,7 @@ const Cola = {
     crypto.getRandomValues(b);
     return Array.from(b, x => x.toString(16).padStart(2, '0')).join('').replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, '$1-$2-$3-$4-$5');
   },
-  mios() { const u = Sesion.p && Sesion.p.usuario; return this.items().filter(x => x.usuario === u); },
+  mios() { const u = Sesion.p && Sesion.p.usuario; return u ? this.items().filter(x => x.usuario === u) : []; },
   agregar(accion, datos, resumen) {
     const id = this.uuid();
     const it = { id, usuario: Sesion.p.usuario, accion, datos: Object.assign({}, datos, { idCliente: id }), resumen: resumen || '', creado: new Date().toISOString(), estado: 'pendiente', error: '' };
@@ -102,16 +102,15 @@ const Cola = {
 const Instantanea = {
   clave: 'tcmp-datos',
   guardar(crudo) {
-    if (!Sesion.p) return;
     try {
-      localStorage.setItem(this.clave, JSON.stringify({ usuario: Sesion.p.usuario, guardado: new Date().toISOString(), crudo }));
+      localStorage.setItem(this.clave, JSON.stringify({ usuario: Sesion.p ? Sesion.p.usuario : '', guardado: new Date().toISOString(), crudo }));
     } catch (e) {
       console.warn('No se pudo guardar la copia local de los datos');
     }
   },
   leer() {
     const x = almacen.get(this.clave, null);
-    return x && Sesion.p && x.usuario === Sesion.p.usuario ? x : null;
+    return x && x.usuario === (Sesion.p ? Sesion.p.usuario : '') ? x : null;
   },
   borrar() { almacen.del(this.clave); }
 };

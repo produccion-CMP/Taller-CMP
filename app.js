@@ -4,7 +4,8 @@ const VISTAS = {
   resumen: { v: VResumen, t: 'Resumen', ok: () => true },
   equipo: { v: VEquipo, t: 'Equipo y máquinas', ok: () => puede('ver.equipo') },
   registros: { v: VRegistros, t: 'Registros', ok: () => puede('ver.registros') },
-  trabajo: { v: VTrabajo, t: 'Mi trabajo', ok: () => puede('avance.propio', 'avance.todos', 'ot.cerrar', 'ot.crear') },
+  trabajo: { v: VTrabajo, t: 'Mi trabajo', ok: () => puede('avance.propio', 'avance.todos', 'ot.cerrar') },
+  ordenes: { v: VOrdenes, t: 'Órdenes', ok: () => puede('ot.crear') },
   admin: { v: VAdmin, t: 'Admin', ok: () => puede('admin.usuarios', 'admin.auditoria', 'catalogo.editar') }
 };
 
@@ -43,9 +44,12 @@ function rutaActual() {
 function construirNav() {
   const nav = $('#nav');
   nav.innerHTML = '<span class="pill" id="navPill"></span>' + Object.keys(VISTAS).filter(k => VISTAS[k].ok()).map(k => '<a href="#/' + k + '" data-v="' + k + '">' + VISTAS[k].t + '</a>').join('');
-  const p = Sesion.p;
+ const p = Sesion.p;
   $('#btnInforme').hidden = !puede('informe.generar');
   $('#btnCalidad').hidden = !puede('ver.calidad');
+  $('#btnIngresar').hidden = !!p;
+  $('#btnUsuario').hidden = !p;
+  if (!p) { $('#btnUsuario').innerHTML = ''; return; }
   $('#btnUsuario').innerHTML = '<span class="avatar">' + esc((p.nombre || p.usuario).split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase()) + '</span><span class="usu-txt"><b>' + esc(p.nombre) + '</b><small>' + esc(p.rolNombre) + '</small></span>';
 }
 
@@ -62,7 +66,7 @@ function irA(v) {
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   moverPillNav();
   Tip.ocultar();
-  document.body.classList.toggle('sin-filtros', v === 'admin' || v === 'trabajo');
+  document.body.classList.toggle('sin-filtros', v === 'admin' || v === 'trabajo' || v === 'ordenes');
   const main = $('#app');
   main.classList.remove('entrando');
   void main.offsetWidth;
@@ -74,43 +78,39 @@ function irA(v) {
 
 function refrescarTodo() {
   BarraFiltros.render();
-  if (App.vista !== 'admin' && App.vista !== 'trabajo') VISTAS[App.vista].v.actualizar();
+  if (!['admin', 'trabajo', 'ordenes'].includes(App.vista)) VISTAS[App.vista].v.actualizar();
 }
 
-function pantallaLogin(msg) {
-  document.body.classList.add('sin-sesion');
-  Graficos.vivos.forEach(ch => ch.destroy());
-  Graficos.vivos.clear();
-  $('#filtros').innerHTML = '';
-  $('#app').classList.remove('entrando');
-  $('#app').innerHTML = '<section class="login"><div class="login-orbe">' + Graficos.anillo(0.72, Graficos.T(), { aria: '' }) + '<span class="logo-tile"><img src="logo-cmp.png" alt=""></span></div>' +
-    '<h2>Taller CMP</h2><p class="muted">Ingresá con tu usuario. Siempre entrás al tablero de consulta; tus funciones extra aparecen en el menú.</p>' +
+function modalLogin(msg) {
+  const p = Modal.abrir('<div class="login"><div class="login-orbe">' + Graficos.anillo(0.72, Graficos.T(), { aria: '' }) + '<span class="logo-tile"><img src="logo-cmp.png" alt=""></span></div>' +
+    '<h2>Ingresar</h2><p class="muted">Solo para quienes registran trabajos, gestionan OT o administran. Para consultar no hace falta.</p>' +
     (msg ? '<p class="txt-mal login-msg">' + esc(msg) + '</p>' : '') +
     '<form id="fLogin" class="form-login" autocomplete="on"><input id="lUsu" name="username" autocomplete="username" placeholder="Usuario" autocapitalize="none" spellcheck="false" required>' +
     '<div class="pass"><input id="lClave" name="password" type="password" autocomplete="current-password" placeholder="Clave" required><button type="button" class="btn ghost sm" id="lVer" aria-label="Mostrar clave">Ver</button></div>' +
-    '<button class="btn pri grande" id="lEntrar">Ingresar</button></form><p class="faint login-pie">¿Olvidaste la clave? Pedile al administrador que la reinicie.</p></section>';
-  Graficos.animarAnillos($('#app'));
+    '<button class="btn pri grande" id="lEntrar">Ingresar</button></form><p class="faint login-pie">¿Olvidaste la clave? Pedile al administrador que la reinicie.</p></div>', 'login-modal');
+  Graficos.animarAnillos(p);
   const u = almacen.get('tcmp-ult-usuario', '');
-  if (u) $('#lUsu').value = u;
-  (u ? $('#lClave') : $('#lUsu')).focus();
-  $('#lVer').onclick = () => { const i = $('#lClave'); i.type = i.type === 'password' ? 'text' : 'password'; $('#lVer').textContent = i.type === 'password' ? 'Ver' : 'Ocultar'; };
-  $('#fLogin').onsubmit = async e => {
+  if (u) $('#lUsu', p).value = u;
+  setTimeout(() => (u ? $('#lClave', p) : $('#lUsu', p)).focus(), 60);
+  $('#lVer', p).onclick = () => { const i = $('#lClave', p); i.type = i.type === 'password' ? 'text' : 'password'; $('#lVer', p).textContent = i.type === 'password' ? 'Ver' : 'Ocultar'; };
+  $('#fLogin', p).onsubmit = async e => {
     e.preventDefault();
-    const b = $('#lEntrar');
+    const b = $('#lEntrar', p);
     b.disabled = true;
     b.classList.add('cargando');
     try {
-      const r = await api('login', { usuario: $('#lUsu').value.trim(), clave: $('#lClave').value });
-      almacen.set('tcmp-ult-usuario', $('#lUsu').value.trim().toLowerCase());
+      const r = await api('login', { usuario: $('#lUsu', p).value.trim(), clave: $('#lClave', p).value });
+      almacen.set('tcmp-ult-usuario', $('#lUsu', p).value.trim().toLowerCase());
       Sesion.guardar(r);
+      Modal.cerrar();
       history.replaceState(null, '', '#/resumen');
-      document.body.classList.remove('sin-sesion');
-      Cargador.mostrar('Sesión iniciada');
+      App.M = null;
       await cargar(false);
+      toast('Hola, ' + (r.perfil.nombre || '').split(' ')[0], 'ok', 2500);
     } catch (er) {
       b.disabled = false;
       b.classList.remove('cargando');
-      const f = $('#fLogin');
+      const f = $('#fLogin', p);
       f.classList.remove('sacude');
       void f.offsetWidth;
       f.classList.add('sacude');
@@ -128,8 +128,8 @@ function salir(msg) {
   Modal.cerrar();
   Drawer.cerrar();
   VAdmin.info = null;
-  Cargador.ocultar();
-  pantallaLogin(msg || '');
+  history.replaceState(null, '', '#/resumen');
+  cargar(false).then(() => { if (msg) toast(msg, 'warn', 7000); });
 }
 
 async function cargar(forzar, silencioso) {
@@ -138,7 +138,7 @@ async function cargar(forzar, silencioso) {
   let t1 = 0;
   let t2 = 0;
   if (!silencioso && !App.M) {
-    Cargador.mostrar('Validando sesión…');
+    Cargador.mostrar(Sesion.datos ? 'Validando sesión…' : 'Conectando…');
     t1 = setTimeout(() => Cargador.paso('Leyendo la planilla Taller CMP…', 38), 450);
     t2 = setTimeout(() => Cargador.paso('Descargando órdenes y registros…', 58), 1600);
   }
@@ -160,7 +160,12 @@ async function cargar(forzar, silencioso) {
     Cargador.paso('Procesando órdenes de trabajo…', 76);
     await new Promise(r => setTimeout(r, 30));
     App.M = Datos.normalizar(crudo);
-    Sesion.perfil(crudo.perfil);
+    if (Sesion.datos) {
+      if (crudo.perfil && crudo.perfil.publico) { Sesion.cerrar(); Perfil.publico = crudo.perfil; }
+      else Sesion.perfil(crudo.perfil);
+    } else {
+      Perfil.publico = crudo.perfil;
+    }
     Cargador.paso('Armando el tablero…', 92);
     const g = App.M.generado;
     $('#actualizado').textContent = (App.offline ? 'Sin conexión · datos del ' : 'Datos: ') + fmtF(g) + ' ' + fmtHora(g.getHours() * 60 + g.getMinutes());
@@ -173,7 +178,7 @@ async function cargar(forzar, silencioso) {
     Cargador.ocultar();
     if (App.offline && !silencioso) toast('Sin conexión: mostrando la última copia guardada. Lo que registres se envía al volver la señal.', 'warn', 6000);
     else if (forzar && !silencioso) toast('Datos actualizados', 'ok', 2000);
-    if (Sesion.p.cambiarClave && !App.offline) modalClave(true);
+    if (Sesion.p && Sesion.p.cambiarClave && !App.offline) modalClave(true);
     Cola.indicador();
     if (!App.offline) Cola.procesar();
   } catch (e) {
@@ -244,6 +249,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btnCalidad').onclick = () => { if (App.M) mostrarCalidad(); };
   $('#btnInforme').onclick = () => { if (App.M && puede('informe.generar')) Informes.abrir(); };
   $('#btnUsuario').onclick = e => { e.stopPropagation(); menuUsuario(); };
+  $('#btnIngresar').onclick = () => modalLogin();
   $('#btnCola').onclick = () => Cola.modal();
   Cola.iniciar();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('Sin modo offline:', e.message));
@@ -252,7 +258,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   window.addEventListener('hashchange', () => { if (App.M) irA(rutaActual()); });
   document.addEventListener('filtros', () => { if (App.M) refrescarTodo(); });
-  document.addEventListener('tema', () => { if (App.M) { BarraFiltros.render(); irA(App.vista); } else if (!Sesion.datos) pantallaLogin(); });
+  document.addEventListener('tema', () => { if (App.M) { BarraFiltros.render(); irA(App.vista); } });
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (Tema.modo() === 'auto') document.dispatchEvent(new CustomEvent('tema')); });
   let rz = 0;
   window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { moverPillNav(); BarraFiltros.pildoras(); if (App.vista === 'registros') VRegistros.pildora(); }, 120); });
@@ -260,11 +266,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('scroll', () => Tip.ocultar(), { passive: true });
 
   if (!window.Chart) toast('No se pudo cargar la librería de gráficos', 'bad', 8000);
-  if (Sesion.cargar()) {
-    history.replaceState(null, '', '#/resumen');
-    cargar(false);
-  } else {
-    Cargador.ocultar();
-    pantallaLogin();
-  }
+  Sesion.cargar();
+  history.replaceState(null, '', '#/resumen');
+  cargar(false);
 });

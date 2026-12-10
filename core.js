@@ -33,6 +33,7 @@ const ICON = {
   imprimir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2"/><rect x="6" y="14" width="12" height="7"/></svg>',
   salir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>',
   llave: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></svg>',
+  editar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
   mas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
   alerta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.01"/></svg>',
@@ -84,14 +85,15 @@ const Sesion = {
   get p() { return this.datos ? this.datos.perfil : null; }
 };
 
-const puede = (...ks) => !!(Sesion.p && ks.some(k => Sesion.p.permisos.includes(k)));
+const Perfil = { publico: null, get actual() { return Sesion.p || this.publico; } };
+const puede = (...ks) => !!(Perfil.actual && ks.some(k => Perfil.actual.permisos.includes(k)));
 
 async function api(accion, params) {
   if (!window.CONFIG || !CONFIG.API_URL) throw new ErrorApi('Falta configurar API_URL en config.js', true);
   const cuerpo = Object.assign({ accion: accion }, params || {});
   if (accion !== 'login') {
-    if (!Sesion.datos) throw new ErrorApi('Ingresá con tu usuario', false);
-    cuerpo.token = Sesion.datos.token;
+    if (Sesion.datos) cuerpo.token = Sesion.datos.token;
+    else if (accion !== 'datos') throw new ErrorApi('Ingresá con tu usuario', false);
   }
   let r;
   try {

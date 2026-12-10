@@ -16,10 +16,7 @@ const VTrabajo = {
           (avance ? tarjeta(3, '', 'Mis últimos registros', '', '<div class="lista" id="misRegs"></div>') : '') +
         '</div>' +
       '</div>' +
-      (puede('ot.cerrar') || puede('ot.crear') ? '<div class="grid g2">' +
-        (puede('ot.cerrar') ? tarjeta(4, '', 'Cerrar OT', 'Carga el trabajo realizado y, si querés, la marca como entregada', '<form id="fCierre" class="form" novalidate></form>') : '') +
-        (puede('ot.crear') ? tarjeta(5, '', 'Nueva OT', 'El código se genera solo y no cambia después', '<form id="fNuevaOT" class="form" novalidate></form>') : '') +
-      '</div>' : '');
+      (puede('ot.cerrar') ? '<div class="grid g2">' + tarjeta(4, '', 'Cerrar OT', 'Carga el trabajo realizado y, si querés, la marca como entregada', '<form id="fCierre" class="form" novalidate></form>') + '</div>' : '');
   },
 
   actualizar() {
@@ -27,7 +24,6 @@ const VTrabajo = {
     if ($('#crono') && !this.cronoMontado) { Crono.montar($('#crono')); this.cronoMontado = true; }
     if ($('#fAvance')) this.formAvance();
     if ($('#fCierre')) this.formCierre();
-    if ($('#fNuevaOT')) this.formNuevaOT();
   },
 
   listas() {
@@ -152,57 +148,6 @@ const VTrabajo = {
       const falta = !d.ot ? 'Elegí la OT' : d.desc.length < 3 ? 'Describí el trabajo realizado' : !d.ini || !d.fin ? 'Completá inicio y fin' : '';
       if (falta) { toast(falta, 'warn'); return; }
       await enviarForm($('#ciEnviar', f), 'cerrarOT', d, () => 'OT ' + d.ot + ' cerrada');
-    };
-  },
-
-  formNuevaOT() {
-    const f = $('#fNuevaOT');
-    const F = App.M.form;
-    const L = App.M.listas;
-    const dl = (id, lista) => '<datalist id="' + id + '">' + lista.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>';
-    const seg = (n, lista, def) => '<div class="chips" data-campo="' + n + '">' + lista.map(x => '<button type="button" class="' + (x === def ? 'on' : '') + '" data-v="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>';
-    f.innerHTML =
-      '<label class="campo-f"><span>Fecha programada</span><input type="date" id="noFecha" value="' + isoDia(hoy0()) + '" required></label>' +
-      '<div class="campo-f"><span>Código</span><b class="num codigo" id="noCodigo">—</b></div>' +
-      '<div class="campo-f ancho"><span>Solicitante</span>' + seg('solicitante', Datos.GRUPOS, 'Mantenimiento Industrial') + '</div>' +
-      '<div class="campo-f ancho"><span>Tipo de trabajo</span>' + seg('tipo', ['Fabricación', 'Reparación', 'Modificación', 'Mecanizado', 'Mantenimiento'], 'Fabricación') + '</div>' +
-      '<div class="campo-f"><span>Criticidad</span>' + seg('criticidad', ['Alta', 'Media', 'Baja'], 'Media') + '</div>' +
-      '<label class="campo-f"><span>Sector</span><select id="noSector" required><option value="">Elegí…</option>' + ((App.M.catalogos.Sector && App.M.catalogos.Sector.length) ? App.M.catalogos.Sector : L.sector).map(x => '<option>' + esc(x) + '</option>').join('') + '</select></label>' +
-      '<label class="campo-f ancho"><span>Descripción de la tarea</span><textarea id="noDesc" rows="2" maxlength="300" required></textarea></label>' +
-      '<label class="campo-f"><span>Máquina / equipo</span><input id="noEquipo" list="dlEquipo">' + dl('dlEquipo', F.equipos) + '</label>' +
-      '<label class="campo-f"><span>Pieza</span><input id="noPieza" list="dlPieza">' + dl('dlPieza', F.piezas) + '</label>' +
-      '<label class="campo-f"><span>Operario</span><select id="noOper"><option value="">Sin asignar</option>' + F.operarios.map(o => '<option>' + esc(o) + '</option>').join('') + '</select></label>' +
-      '<label class="campo-f"><span>Puesto</span><select id="noPuesto"><option value="">—</option>' + F.puestos.map(o => '<option>' + esc(o) + '</option>').join('') + '</select></label>' +
-      '<label class="campo-f"><span>Equipo de trabajo</span><select id="noEqT">' + F.equiposTrabajo.map(o => '<option' + (o === 'Ninguno' ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select></label>' +
-      '<label class="campo-f"><span>Lugar</span><select id="noLugar">' + ['Taller Cevil', 'Taller YB', 'Taller Cevil / YB'].map(o => '<option>' + o + '</option>').join('') + '</select></label>' +
-      '<label class="campo-f"><span>Horas estimadas <small class="faint">(opcional)</small></span><input id="noHoras" type="number" min="0" step="0.5" inputmode="decimal"></label>' +
-      '<label class="campo-f"><span>Fecha requerida <small class="faint">(opcional)</small></span><input id="noReq" type="date"></label>' +
-      '<label class="campo-f"><span>OT mant. asociada</span><input id="noOtMant" placeholder="OTI-2612-001" pattern="OTI-\\d{4}-\\d{3}" maxlength="12"></label>' +
-      '<div class="acciones ancho"><button class="btn pri" id="noEnviar">' + ICON.mas + 'Crear OT</button></div>';
-    const elegido = n => { const b = $('.chips[data-campo="' + n + '"] button.on', f); return b ? b.dataset.v : ''; };
-    const LETRA_S = { 'Mantenimiento Industrial': 'I', 'Mantenimiento Vehicular': 'R', 'Otros': 'O' };
-    const LETRA_T = { 'Fabricación': 'F', 'Reparación': 'R', 'Modificación': 'C', 'Mecanizado': 'M', 'Mantenimiento': 'P' };
-    const previa = () => {
-      const fe = $('#noFecha', f).value;
-      if (!fe) { $('#noCodigo', f).textContent = '—'; return; }
-      const pref = 'OTT' + LETRA_S[elegido('solicitante')] + '-' + fe.slice(2, 4) + fe.slice(5, 7);
-      const max = App.M.ots.reduce((m, o) => { const x = o.id.match(/^(OTT[IRO]-\d{4})-(\d{2,3})-[A-Z]$/); return x && x[1] === pref ? Math.max(m, Number(x[2])) : m; }, 0);
-      $('#noCodigo', f).textContent = pref + '-' + String(max + 1).padStart(2, '0') + '-' + LETRA_T[elegido('tipo')];
-    };
-    $$('.chips[data-campo] button', f).forEach(b => b.onclick = () => { $$('button', b.parentNode).forEach(x => x.classList.toggle('on', x === b)); previa(); });
-    $('#noFecha', f).oninput = previa;
-    previa();
-    f.onsubmit = async e => {
-      e.preventDefault();
-      const d = {
-        fecha: $('#noFecha', f).value, solicitante: elegido('solicitante'), tipo: elegido('tipo'), criticidad: elegido('criticidad'),
-        sector: $('#noSector', f).value.trim(), desc: $('#noDesc', f).value.trim(), equipo: $('#noEquipo', f).value.trim(), pieza: $('#noPieza', f).value.trim(),
-        operario: $('#noOper', f).value, puesto: $('#noPuesto', f).value, equipoTrabajo: $('#noEqT', f).value, lugar: $('#noLugar', f).value, otMant: $('#noOtMant', f).value.trim(),
-        horasEstimadas: $('#noHoras', f).value, fechaRequerida: $('#noReq', f).value
-      };
-      const falta = !d.fecha ? 'Falta la fecha' : !d.sector ? 'Falta el sector' : d.desc.length < 3 ? 'Falta la descripción' : (d.otMant && !/^OTI-\d{4}-\d{3}$/i.test(d.otMant)) ? 'OT mant. asociada: formato OTI-AAMM-NNN' : '';
-      if (falta) { toast(falta, 'warn'); return; }
-      await enviarForm($('#noEnviar', f), 'crearOT', d, r => 'OT creada: ' + r.codigo);
     };
   }
 };

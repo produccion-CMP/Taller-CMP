@@ -63,10 +63,58 @@ const Graficos = (() => {
     }
   };
 
+  const segmentosPlugin = {
+    id: 'segmentos',
+    afterDatasetsDraw(chart, args, opts) {
+      if (!opts || !opts.color) return;
+      const { ctx } = chart;
+      ctx.save();
+      ctx.font = '600 10px "JetBrains Mono", ui-monospace, monospace';
+      ctx.fillStyle = opts.color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      chart.data.datasets.forEach((ds, i) => {
+        const meta = chart.getDatasetMeta(i);
+        if (meta.hidden) return;
+        meta.data.forEach((el, j) => {
+          const v = ds.data[j];
+          if (!v) return;
+          const ancho = Math.abs(el.x - el.base);
+          if (ancho < 18) return;
+          ctx.fillText(String(v), el.base + (el.x - el.base) / 2, el.y);
+        });
+      });
+      ctx.restore();
+    }
+  };
+
+  const todasPlugin = {
+    id: 'etiquetasTodas',
+    afterDatasetsDraw(chart, args, opts) {
+      if (!opts || !opts.color) return;
+      const { ctx } = chart;
+      ctx.save();
+      ctx.font = '600 10px "JetBrains Mono", ui-monospace, monospace';
+      ctx.fillStyle = opts.color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      chart.data.datasets.forEach((ds, i) => {
+        const meta = chart.getDatasetMeta(i);
+        if (meta.hidden) return;
+        meta.data.forEach((el, j) => {
+          const v = ds.data[j];
+          if (v == null || v < (opts.min || 0) || el.width < 10) return;
+          ctx.fillText(String(v), el.x, el.y - 3);
+        });
+      });
+      ctx.restore();
+    }
+  };
+
   let registrado = false;
   function registrar() {
     if (registrado || !window.Chart) return;
-    Chart.register(etiquetasPlugin);
+    Chart.register(etiquetasPlugin, segmentosPlugin, todasPlugin);
     Chart.defaults.font.family = "'Plus Jakarta Sans', system-ui, sans-serif";
     Chart.defaults.font.size = 12;
     Chart.defaults.locale = 'es-AR';
@@ -125,14 +173,21 @@ const Graficos = (() => {
 
   const C = {
     tendencia(d, t) {
-      const ds = (lbl, data, col) => ({
-        type: 'line', label: lbl, data, borderColor: col, backgroundColor: alfa(col, t.relleno), fill: 'origin',
-        borderWidth: 2, tension: 0.3, cubicInterpolationMode: 'monotone', pointRadius: data.length > 16 ? 0 : 4, pointHoverRadius: 6,
-        pointBackgroundColor: col, pointBorderColor: t.superficie, pointBorderWidth: 2
-      });
       const o = base(t, { leyenda: true });
       o.plugins.formatoTip = dp => fmt0(dp.parsed.y) + ' OT';
-      return { type: 'line', data: { labels: d.etiquetas, datasets: [ds('Creadas', d.creadas, t.serie[0]), ds('Entregadas', d.entregadas, t.serie[2])] }, options: o };
+      o.plugins.etiquetasTodas = { color: t.muted, min: 1 };
+      o.layout.padding.top = 18;
+      return {
+        type: 'bar',
+        data: {
+          labels: d.etiquetas,
+          datasets: [
+            barrasDS('Creadas', d.creadas, t.serie[0], t, { maxBarThickness: 22, categoryPercentage: 0.72, barPercentage: 0.88, borderRadius: { topLeft: 4, topRight: 4 } }),
+            barrasDS('Entregadas', d.entregadas, t.serie[2], t, { maxBarThickness: 22, categoryPercentage: 0.72, barPercentage: 0.88, borderRadius: { topLeft: 4, topRight: 4 } })
+          ]
+        },
+        options: o
+      };
     },
     apiladoTipoGrupo(d, t) {
       const o = base(t, { horizontal: true, leyenda: d.grupos.length > 1 });
@@ -140,6 +195,7 @@ const Graficos = (() => {
       o.scales.y.stacked = true;
       o.plugins.formatoTip = dp => fmt0(dp.parsed.x) + ' OT';
       o.plugins.etiquetas = { color: t.muted, fmt: i => fmt0(d.totales[i]) };
+      o.plugins.segmentos = { color: 'rgba(255,255,255,.92)' };
       return {
         type: 'bar',
         data: {

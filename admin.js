@@ -139,7 +139,7 @@ const VAdmin = {
   },
   auditoria(lista) {
     $('#admAcc').innerHTML = '';
-    const nombres = { maquinaCrear: 'Máquina agregada', maquinaRenombrar: 'Máquina renombrada', maquinaEliminar: 'Máquina eliminada', operarioCrear: 'Operario agregado', operarioRenombrar: 'Operario renombrado', competencia: 'Competencia', motivoCrear: 'Motivo agregado', motivoEditar: 'Motivo editado', motivoEliminar: 'Motivo eliminado', listaEditar: 'Lista editada', repararReferencia: 'Reparación de OT', login: 'Ingreso', avance: 'Registro de avance', cerrarOT: 'Cierre de OT', crearOT: 'Nueva OT', usuarioCrear: 'Usuario creado', usuarioEditar: 'Usuario editado', rolEditar: 'Rol editado', cambiarClave: 'Cambio de clave', informeCorreo: 'Informe enviado' };
+    const nombres = { preOT: 'Pre-OT cargada', generarOT: 'OT generada', editarOT: 'OT editada', equipoCrear: 'Equipo agregado', equipoEditar: 'Equipo editado', equipoEliminar: 'Equipo eliminado', maquinaCrear: 'Máquina agregada', maquinaRenombrar: 'Máquina renombrada', maquinaEliminar: 'Máquina eliminada', operarioCrear: 'Operario agregado', operarioRenombrar: 'Operario renombrado', competencia: 'Competencia', motivoCrear: 'Motivo agregado', motivoEditar: 'Motivo editado', motivoEliminar: 'Motivo eliminado', listaEditar: 'Lista editada', repararReferencia: 'Reparación de OT', login: 'Ingreso', avance: 'Registro de avance', cerrarOT: 'Cierre de OT', crearOT: 'Nueva OT', usuarioCrear: 'Usuario creado', usuarioEditar: 'Usuario editado', rolEditar: 'Rol editado', cambiarClave: 'Cambio de clave', informeCorreo: 'Informe enviado' };
     $('#admCuerpo').innerHTML = lista.length ? '<div class="tb-cuerpo"><table class="tabla"><thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr></thead><tbody>' +
       lista.map((a, i) => { const d = new Date(a.fecha); return '<tr style="--i:' + Math.min(i, 30) + '"><td class="nw num">' + (isNaN(d) ? esc(a.fecha) : fmtFC(d) + ' ' + fmtHora(d.getHours() * 60 + d.getMinutes())) + '</td><td>' + esc(a.usuario) + '</td><td>' + esc(nombres[a.accion] || a.accion) + '</td><td class="desc">' + esc(a.detalle) + '</td></tr>'; }).join('') +
       '</tbody></table></div><p class="muted">Últimas 300 acciones.</p>' : vacio('Sin movimientos registrados');
@@ -167,8 +167,17 @@ const Catalogos = {
         '<section class="cat-bloque"><h4>Máquinas del taller</h4>' + alta('fMaq', 'Nueva máquina') + '<div class="cat-lista">' + comp.maquinas.map(m => fila(m, usoMaq.get(m), '', 'maquina')).join('') + '</div></section>' +
         '<section class="cat-bloque"><h4>Operarios</h4>' + alta('fOp', 'Apellido del operario') + '<div class="cat-lista">' + comp.operarios.map(o => fila(o.nombre, usoOp.get(o.nombre), '', 'operario')).join('') + '</div></section>' +
         '<section class="cat-bloque"><h4>Motivos de parada</h4>' + alta('fMot', 'Nuevo motivo', tipoSel('Incidencia', 'id="fMotTipo"')) + '<div class="cat-lista">' + M.form.motivos.map(m => fila(m.motivo, usoMot.get(m.motivo), tipoSel(m.tipo, 'class="mot-tipo"'), 'motivo')).join('') + '</div></section>' +
-        '<section class="cat-bloque"><h4>Listas desplegables</h4>' + ['Sector', 'Lugar'].map(l => '<div class="lst" data-l="' + l + '"><h5>' + l + '</h5><div class="lst-chips">' + (M.catalogos[l] || []).map(v => '<span class="lst-c" data-v="' + esc(v) + '">' + esc(v) + '<button type="button" aria-label="Quitar">' + ICON.cerrar + '</button></span>').join('') + '</div><form class="cat-alta"><input placeholder="Agregar a ' + l.toLowerCase() + '" maxlength="60" required><button class="btn sm">' + ICON.mas + '</button></form><button class="btn pri sm lst-g" hidden>Guardar ' + l.toLowerCase() + '</button></div>').join('') + '</section>' +
-      '</div>';
+        '<section class="cat-bloque"><h4>Listas desplegables</h4>' + ['Sector', 'Lugar', 'Equipo de Trabajo', 'Pieza'].map(l => '<div class="lst" data-l="' + l + '"><h5>' + l + '</h5><div class="lst-chips">' + (M.catalogos[l] || []).map(v => '<span class="lst-c" data-v="' + esc(v) + '">' + esc(v) + '<button type="button" aria-label="Quitar">' + ICON.cerrar + '</button></span>').join('') + '</div><form class="cat-alta"><input placeholder="Agregar a ' + l.toLowerCase() + '" maxlength="60" required><button class="btn sm">' + ICON.mas + '</button></form><button class="btn pri sm lst-g" hidden>Guardar ' + l.toLowerCase() + '</button></div>').join('') + '</section>' +
+      '</div>' +
+      '<section class="cat-bloque cat-equipos"><h4>Máquinas / equipos de planta por sector</h4><p class="muted">Base validada que alimenta el autocompletado de las OT. Se revisa la ortografía antes de agregar.</p>' +
+        '<form class="cat-alta" id="fEqu"><input id="fEquN" placeholder="Nombre del equipo" maxlength="80" required><select id="fEquS"><option value="">Sector…</option>' + (M.catalogos.Sector || []).map(x => '<option>' + esc(x) + '</option>').join('') + '</select><button class="btn pri sm">' + ICON.mas + 'Agregar</button></form><div class="combo-a" id="fEquA"></div>' +
+        '<div class="eq-grupos">' + Array.from(new Set(M.equipos.map(e => e.sector))).sort((a, b) => a.localeCompare(b, 'es')).map(sec => {
+          const eqs = M.equipos.filter(e => e.sector === sec);
+          return '<div class="eq-g"><h5>' + esc(sec || 'Sin sector') + ' <small class="faint">' + eqs.length + '</small></h5>' + eqs.map(e => {
+            const usos = M.ots.filter(o => o.equipo === e.equipo).length;
+            return '<div class="cat-fila" data-eq="' + esc(e.equipo) + '" data-sec="' + esc(e.sector) + '"><span class="cat-n">' + esc(e.equipo) + '</span><small class="faint num">' + usos + ' OT</small><button class="btn ghost sm" data-eren>Editar</button><button class="btn ghost sm peligro-t" data-edel' + (usos && M.equipos.filter(z => z.equipo === e.equipo).length < 2 ? ' disabled title="Figura en OT: solo se puede renombrar"' : '') + '>Eliminar</button></div>';
+          }).join('') + '</div>';
+        }).join('') + '</div></section>';
     this.enlazar();
   },
   async enviar(accion, datos, msg, btn) {
@@ -199,7 +208,45 @@ const Catalogos = {
       if (await this.enviar(acc, d, 'Renombrado a «' + nuevo + '»', $('#rOk', p))) Modal.cerrar();
     };
   },
+  editarEquipo(eq, sec) {
+    const M = App.M;
+    const p = Modal.abrir('<h2>Editar equipo</h2><p class="muted">Si cambiás el nombre, se actualiza en todas las OT.</p><form id="fEqE" class="form"><label class="campo-f ancho"><span>Nombre</span><input id="eqN" value="' + esc(eq) + '" maxlength="80" required></label><label class="campo-f ancho"><span>Sector</span><select id="eqS">' + (M.catalogos.Sector || []).map(x => '<option' + (x === sec ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label><div class="acciones ancho"><button class="btn pri" id="eqOk">Guardar</button></div></form>');
+    $('#fEqE', p).onsubmit = async e => {
+      e.preventDefault();
+      if (await this.enviar('equipoGuardar', { equipo: Combo.prolijo($('#eqN', p).value), sector: $('#eqS', p).value, anterior: eq, sectorAnterior: sec }, 'Equipo actualizado', $('#eqOk', p))) Modal.cerrar();
+    };
+  },
   enlazar() {
+    const M = App.M;
+    const fe = $('#fEqu');
+    if (fe) {
+      const avisar = () => {
+        const v = Combo.prolijo($('#fEquN').value);
+        const sim = v ? Combo.parecido(v, M.equipos.map(x => x.equipo)) : '';
+        const ex = M.equipos.find(x => Datos.clave(x.equipo) === Datos.clave(v));
+        $('#fEquA').className = 'combo-a' + (sim ? ' warn' : ex ? ' nuevo' : '');
+        $('#fEquA').innerHTML = sim ? '¿Quisiste decir «' + esc(sim) + '»? Revisá antes de agregar.' : ex ? '«' + esc(ex.equipo) + '» ya existe en ' + esc(ex.sector) + (ex.sector !== $('#fEquS').value ? '; se agregará también en este sector.' : '.') : '';
+      };
+      $('#fEquN').oninput = avisar;
+      $('#fEquS').onchange = avisar;
+      fe.onsubmit = async e => {
+        e.preventDefault();
+        const v = Combo.prolijo($('#fEquN').value);
+        if (!$('#fEquS').value) { toast('Elegí el sector', 'warn'); return; }
+        const sim = Combo.parecido(v, M.equipos.map(x => x.equipo));
+        const confirmado = !!(sim && fe.dataset.ok === v);
+        if (sim && !confirmado) { fe.dataset.ok = v; toast('Parecido a «' + sim + '». Si es otro equipo, tocá Agregar de nuevo.', 'warn', 6000); return; }
+        await this.enviar('equipoGuardar', { equipo: v, sector: $('#fEquS').value, confirmado: confirmado }, 'Equipo agregado', $('button', fe));
+      };
+    }
+    $$('.cat-fila[data-eq]').forEach(f => {
+      $('[data-eren]', f).onclick = () => this.editarEquipo(f.dataset.eq, f.dataset.sec);
+      const del = $('[data-edel]', f);
+      del.onclick = () => {
+        if (!del.dataset.ok) { del.dataset.ok = '1'; del.textContent = '¿Seguro?'; del.classList.add('peligro'); return; }
+        this.enviar('equipoEliminar', { equipo: f.dataset.eq, sector: f.dataset.sec }, '«' + f.dataset.eq + '» eliminado', del);
+      };
+    });
     $$('.nivel').forEach(s => s.onchange = async () => {
       s.disabled = true;
       const ok = await this.enviar('competenciaGuardar', { operario: s.dataset.op, maquina: s.dataset.m, nivel: Number(s.value) }, s.dataset.op + ' · ' + s.dataset.m + ' = ' + s.value);
@@ -208,7 +255,7 @@ const Catalogos = {
     $('#fMaq').onsubmit = e => { e.preventDefault(); this.enviar('maquinaGuardar', { nombre: $('input', e.target).value.trim() }, 'Máquina agregada', $('button', e.target)); };
     $('#fOp').onsubmit = e => { e.preventDefault(); this.enviar('operarioGuardar', { nombre: $('input', e.target).value.trim() }, 'Operario agregado. Cargá sus competencias en la matriz.', $('button', e.target)); };
     $('#fMot').onsubmit = e => { e.preventDefault(); this.enviar('motivoGuardar', { motivo: $('input', e.target).value.trim(), tipo: $('#fMotTipo').value }, 'Motivo agregado', $('button', e.target)); };
-    $$('.cat-fila').forEach(f => {
+    $$('.cat-fila[data-n]').forEach(f => {
       const n = f.dataset.n;
       const t = f.dataset.t;
       const sel = $('.mot-tipo', f);

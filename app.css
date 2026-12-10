@@ -410,7 +410,6 @@ main > .card { margin-bottom: 14px; }
 @keyframes respira { 50% { opacity: .55; } }
 @keyframes brilloBarra { to { background-position: -200% 0; } }
 
-body.sin-sesion .top .nav, body.sin-sesion .top-right > *:not(#btnTema), body.sin-sesion #filtros { display: none !important; }
 body.sin-filtros #filtros { display: none; }
 .login { max-width: 380px; margin: 7vh auto 0; text-align: center; animation: subir .7s var(--ease) both; }
 .login-orbe { position: relative; width: 132px; height: 132px; margin: 0 auto 12px; display: grid; place-items: center; }
@@ -600,6 +599,44 @@ body.datos-locales #actualizado { color: var(--warn); }
   .cr-botones .btn { flex-direction: row; }
   .cola-b { padding: 6px 8px; }
 }
+
+
+.ingresar-b { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.ingresar-b:hover { background: var(--accent); color: var(--accent-ink); }
+.modal-panel.login-modal { width: min(420px, 100%); }
+.modal-panel.login-modal .login { margin: 4px auto 0; }
+.combo { position: relative; display: flex; }
+.combo input { flex: 1; padding-right: 36px !important; }
+.combo-f { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--muted); padding: 6px; border-radius: 8px; cursor: pointer; display: grid; }
+.combo-f:hover { background: var(--panel-2); color: var(--text); }
+.combo-f svg { width: 16px; height: 16px; }
+.combo-l { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30; max-height: 260px; overflow: auto; background: var(--panel); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: var(--shadow-hi); padding: 4px; opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity .15s, transform .2s var(--ease); }
+.combo-l.on { opacity: 1; transform: none; pointer-events: auto; }
+.combo-o { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: .86rem; font-weight: 600; }
+.campo-f .combo-o span, .combo-o span { text-transform: none; letter-spacing: normal; font-size: .86rem; color: var(--text); font-weight: 600; }
+.combo-o small { font-size: .72rem; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.combo-o:hover, .combo-o.act { background: var(--accent-soft); }
+.combo-vacio { padding: 10px; font-size: .82rem; color: var(--faint); }
+.combo-a { font-size: .76rem; margin-top: 4px; min-height: 0; }
+.combo-a.warn { color: var(--warn); font-weight: 600; }
+.combo-a.nuevo { color: var(--ok); font-weight: 600; }
+.combo-s { border: 0; background: var(--warn-soft); color: var(--warn); font: inherit; font-weight: 800; padding: 1px 6px; border-radius: 6px; cursor: pointer; text-decoration: underline; }
+.ot-estado { margin: 4px 0 14px; padding: 10px 12px; border-radius: 12px; font-size: .84rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; transition: background .3s; }
+.ot-estado.pre { background: var(--warn-soft); color: var(--warn); }
+.ot-estado.ok { background: var(--ok-soft); color: var(--ok); }
+.ot-estado b { margin-right: 4px; }
+.ot-estado i, .faltan i { font-style: normal; font-size: .72rem; font-weight: 700; padding: 1px 7px; border-radius: 6px; background: var(--panel); border: 1px solid currentColor; }
+.faltan { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; color: var(--warn); }
+.modal-panel.ot-modal { width: min(760px, 100%); }
+.ot-modal .chips button { padding: 6px 10px; font-size: .8rem; }
+.eo-similar { background: var(--warn-soft); border-radius: 12px; padding: 10px 12px; color: var(--warn); font-weight: 600; font-size: .85rem; }
+.eo-similar p { margin: 0 0 8px; }
+.eo-similar .acciones { margin-top: 0; justify-content: flex-start; }
+.dr-editar { position: absolute; top: 14px; right: 60px; }
+.cat-equipos .cat-alta select { flex: 0 0 180px; }
+.eq-grupos { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; margin-top: 8px; }
+.eq-g { background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.eq-g h5 { margin: 0 0 4px; font-size: .85rem; }
 
 @media (max-width: 1100px) {
   .g-trabajo { grid-template-columns: 1fr; }
