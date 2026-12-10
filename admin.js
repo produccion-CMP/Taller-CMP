@@ -169,6 +169,16 @@ const Catalogos = {
         '<section class="cat-bloque"><h4>Motivos de parada</h4>' + alta('fMot', 'Nuevo motivo', tipoSel('Incidencia', 'id="fMotTipo"')) + '<div class="cat-lista">' + M.form.motivos.map(m => fila(m.motivo, usoMot.get(m.motivo), tipoSel(m.tipo, 'class="mot-tipo"'), 'motivo')).join('') + '</div></section>' +
         '<section class="cat-bloque"><h4>Listas desplegables</h4>' + ['Sector', 'Lugar', 'Equipo de Trabajo', 'Pieza'].map(l => '<div class="lst" data-l="' + l + '"><h5>' + l + '</h5><div class="lst-chips">' + (M.catalogos[l] || []).map(v => '<span class="lst-c" data-v="' + esc(v) + '">' + esc(v) + '<button type="button" aria-label="Quitar">' + ICON.cerrar + '</button></span>').join('') + '</div><form class="cat-alta"><input placeholder="Agregar a ' + l.toLowerCase() + '" maxlength="60" required><button class="btn sm">' + ICON.mas + '</button></form><button class="btn pri sm lst-g" hidden>Guardar ' + l.toLowerCase() + '</button></div>').join('') + '</section>' +
       '</div>' +
+      '<section class="cat-bloque"><h4>Mantenimiento de máquinas-herramienta</h4><p class="muted">Horas de uso entre mantenimientos y fecha del último. El velocímetro de «Equipo y máquinas» cuenta las horas registradas desde esa fecha.</p><div class="mt-conf">' +
+        comp.maquinas.filter(m => Datos.clave(m) !== 'ninguna').map(m => {
+          const c = M.mantenimiento.find(x => x.maquina === m) || {};
+          const ico = Visual.iconoDe(m, c.icono);
+          return '<form class="mtc" data-m="' + esc(m) + '"><span class="mant-ico">' + Visual.icono(ico) + '</span><b>' + esc(m) + '</b>' +
+            '<label><span>Ícono</span><select name="icono">' + Object.keys(Visual.ICONOS).map(k => '<option value="' + k + '"' + (k === ico ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></label>' +
+            '<label><span>Horas límite</span><input name="limite" type="number" min="1" step="1" value="' + (c.limite || '') + '" placeholder="ej. 500"></label>' +
+            '<label><span>Último mant.</span><input name="ultimo" type="date" value="' + (c.ultimo ? isoDia(c.ultimo) : '') + '" max="' + isoDia(hoy0()) + '"></label>' +
+            '<button type="button" class="btn sm" data-hoy title="Registrar que se hizo el mantenimiento hoy">Hecho hoy</button><button class="btn pri sm">Guardar</button></form>';
+        }).join('') + '</div></section>' +
       '<section class="cat-bloque cat-equipos"><h4>Máquinas / equipos de planta por sector</h4><p class="muted">Base validada que alimenta el autocompletado de las OT. Se revisa la ortografía antes de agregar.</p>' +
         '<form class="cat-alta" id="fEqu"><input id="fEquN" placeholder="Nombre del equipo" maxlength="80" required><select id="fEquS"><option value="">Sector…</option>' + (M.catalogos.Sector || []).map(x => '<option>' + esc(x) + '</option>').join('') + '</select><button class="btn pri sm">' + ICON.mas + 'Agregar</button></form><div class="combo-a" id="fEquA"></div>' +
         '<div class="eq-grupos">' + Array.from(new Set(M.equipos.map(e => e.sector))).sort((a, b) => a.localeCompare(b, 'es')).map(sec => {
@@ -218,6 +228,12 @@ const Catalogos = {
   },
   enlazar() {
     const M = App.M;
+    $$('.mtc').forEach(f => {
+      const m = f.dataset.m;
+      f.elements.icono.onchange = () => { $('.mant-ico', f).innerHTML = Visual.icono(f.elements.icono.value); };
+      f.onsubmit = e => { e.preventDefault(); this.enviar('mantGuardar', { maquina: m, horasLimite: f.elements.limite.value, ultimoMant: f.elements.ultimo.value, icono: f.elements.icono.value }, 'Mantenimiento de «' + m + '» guardado', $('button.pri', f)); };
+      $('[data-hoy]', f).onclick = () => this.enviar('mantGuardar', { maquina: m, registrarHoy: true }, '«' + m + '»: mantenimiento registrado hoy, el contador vuelve a cero', $('[data-hoy]', f));
+    });
     const fe = $('#fEqu');
     if (fe) {
       const avisar = () => {

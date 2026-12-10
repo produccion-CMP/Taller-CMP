@@ -1,5 +1,5 @@
-const VERSION = 'tcmp-v6';
-const BASE = ['./', 'index.html', 'app.css?v=5', 'config.js?v=5', 'core.js?v=5', 'datos.js?v=5', 'graficos.js?v=5', 'vistas.js?v=5', 'informes.js?v=5', 'cola.js?v=5', 'cronometro.js?v=5', 'trabajo.js?v=5', 'combo.js?v=5', 'ordenes.js?v=6', 'admin.js?v=6', 'app.js?v=5', 'logo-cmp.png', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest'];
+const VERSION = 'tcmp-v7';
+const BASE = ['./', 'index.html', 'app.css?v=7', 'config.js?v=7', 'core.js?v=7', 'datos.js?v=7', 'graficos.js?v=7', 'visuales.js?v=7', 'vistas.js?v=7', 'informes.js?v=7', 'cola.js?v=7', 'cronometro.js?v=7', 'trabajo.js?v=7', 'combo.js?v=7', 'ordenes.js?v=7', 'admin.js?v=7', 'app.js?v=7', 'logo-cmp.png', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest'];
 const EXTERNOS = ['https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js'];
 
 self.addEventListener('install', e => {

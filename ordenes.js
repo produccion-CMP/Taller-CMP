@@ -42,11 +42,12 @@ const VOrdenes = {
 };
 
 const EditorOT = {
-  abrir(o) {
+  abrir(o, extra) {
     const M = App.M;
     const F = M.form;
     const nueva = !o;
-    const x = o || {};
+    const ra = extra && extra.reasignaDe;
+    const x = o || (ra ? { desc: ra.desc.replace(/^Reasignación de OTT[IRO]-\d{4}-\d{2,3}-[A-Z]:\s*/, ''), solicitante: ra.solicitante, sector: ra.sector, equipo: ra.equipo, pieza: ra.pieza, tipo: ra.tipo, criticidad: ra.criticidad, lugar: ra.lugar, otMant: ra.otMant, equipoTrabajo: ra.equipoTrabajo } : {});
     const cat = (k, alt) => (M.catalogos[k] && M.catalogos[k].length) ? M.catalogos[k] : alt;
     const sectores = cat('Sector', M.listas.sector);
     const equiposTrabajo = cat('Equipo de Trabajo', F.equiposTrabajo);
@@ -55,8 +56,8 @@ const EditorOT = {
     M.ots.forEach(ot => { if (ot.operario && ot.puesto) { const k = ot.operario; puestoDe[k] = puestoDe[k] || {}; puestoDe[k][ot.puesto] = (puestoDe[k][ot.puesto] || 0) + 1; } });
     const seg = (n, lista, v) => '<div class="chips" data-campo="' + n + '">' + lista.map(z => '<button type="button" class="' + (z === v ? 'on' : '') + '" data-v="' + esc(z) + '">' + esc(z) + '</button>').join('') + '</div>';
     const sel = (id, lista, v, vacioTxt) => '<select id="' + id + '"><option value="">' + (vacioTxt || '—') + '</option>' + lista.map(z => '<option' + (z === v ? ' selected' : '') + '>' + esc(z) + '</option>').join('') + (v && !lista.includes(v) ? '<option selected>' + esc(v) + '</option>' : '') + '</select>';
-    const titulo = nueva ? 'Nueva OT' : x.sinId ? 'Completar pre-OT' : 'Editar ' + x.id;
-    const p = Modal.abrir('<h2>' + titulo + '</h2><div class="ot-estado" id="eoEstado"></div>' +
+    const titulo = ra ? 'Reasignar ' + ra.id : nueva ? 'Nueva OT' : x.sinId ? 'Completar pre-OT' : 'Editar ' + x.id;
+    const p = Modal.abrir('<h2>' + titulo + '</h2>' + (ra ? '<p class="muted">Se crea una OT nueva vinculada a <b class="num">' + esc(ra.id) + '</b>' + (ra.operario ? ' (antes asignada a ' + esc(ra.operario) + ')' : '') + '. Elegí el nuevo operario y la fecha.</p>' : '') + '<div class="ot-estado" id="eoEstado"></div>' +
       '<form id="fOT" class="form" novalidate>' +
       '<label class="campo-f ancho"><span>Descripción de la tarea *</span><textarea id="eoDesc" rows="2" maxlength="300" required>' + esc(x.desc || '') + '</textarea></label>' +
       '<div class="campo-f ancho"><span>Solicitante</span>' + seg('grupo', Datos.GRUPOS, x.solicitante || '') + '</div>' +
@@ -74,6 +75,7 @@ const EditorOT = {
       '<label class="campo-f"><span>Fecha requerida</span><input type="date" id="eoReq" value="' + (x.fechaReq ? isoDia(x.fechaReq) : '') + '"></label>' +
       '<label class="campo-f"><span>Horas estimadas</span><input type="number" id="eoHoras" min="0" step="0.5" inputmode="decimal" value="' + (x.horasEst != null ? x.horasEst : '') + '"></label>' +
       (!nueva && !x.sinId ? '<label class="campo-f"><span>Estado</span>' + sel('eoEstadoOT', Datos.ESTADOS, x.estado) + '</label>' : '') +
+      (ra && ra.estado !== 'No entregado' ? '<label class="chk ancho"><input type="checkbox" id="eoMarcar" checked><span>Marcar ' + esc(ra.id) + ' como «No entregado»</span></label>' : '') +
       '<div class="ancho eo-similar" id="eoSimilar" hidden></div>' +
       '<div class="acciones ancho"><button type="button" class="btn ghost" data-cerrar>Cancelar</button><button class="btn pri grande" id="eoGuardar">' + ICON.ok + '<span>Guardar</span></button></div></form>', 'ancho ot-modal');
     $$('[data-cerrar]', p).forEach(b => b.onclick = () => Modal.cerrar());
@@ -132,13 +134,15 @@ const EditorOT = {
       if (!nueva && !x.sinId && $('#eoEstadoOT', p)) d.estado = $('#eoEstadoOT', p).value;
       const accion = nueva ? 'crearOT' : 'editarOT';
       if (!nueva) { if (x.sinId) { d.fila = x.fila; d.descOriginal = x.desc; } else d.id = x.id; }
+      if (ra) { d.reasignaDe = ra.id; d.marcarNoEntregada = !!($('#eoMarcar', p) && $('#eoMarcar', p).checked); }
       const b = $('#eoGuardar', p);
       b.disabled = true;
       b.classList.add('cargando');
       try {
         const r = await api(accion, d);
         Modal.cerrar();
-        if (r.codigo && (nueva || r.generado)) toast('OT generada: ' + r.codigo, 'ok', 6000);
+        if (ra) toast('Reasignada: ' + (r.codigo || 'pre-OT creada') + ' ← ' + ra.id, 'ok', 6000);
+        else if (r.codigo && (nueva || r.generado)) toast('OT generada: ' + r.codigo, 'ok', 6000);
         else if (!r.codigo) toast('Pre-OT guardada. Falta: ' + r.faltan.join(', '), 'ok', 6000);
         else toast('OT ' + r.codigo + ' actualizada', 'ok', 3500);
         await cargar(true, true);

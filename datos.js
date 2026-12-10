@@ -252,6 +252,7 @@ const Datos = (() => {
       ots, registros, cierres, competencias, calidad,
       catalogos: crudo.listas || {},
       equipos: (crudo.equipos || []).map(x => ({ equipo: x[0], sector: x[1] })),
+      mantenimiento: (crudo.mantenimiento || []).map(x => ({ maquina: x[0], limite: Number(x[1]) || 0, ultimo: x[2] ? new Date(x[2] + 'T00:00:00') : null, icono: x[3] || '' })),
       tiposMotivo: crudo.tiposMotivo || ['Incidencia', 'Laboral', 'Finalización', 'Reinicio'],
       form: {
         maquinas, motivos, operarios: operariosForm,
@@ -321,6 +322,7 @@ const Datos = (() => {
     const entregadas = ots.filter(o => !o.abierta).length;
     const hh = regs.reduce((s, r) => s + r.horas, 0);
     const incid = regs.filter(r => r.tipoMotivo === 'Incidencia').length;
+    const paradas = regs.filter(r => r.tipoMotivo !== 'Finalización').length;
     return {
       total: ots.length,
       entregadas,
@@ -332,7 +334,8 @@ const Datos = (() => {
       hh,
       tramos: regs.length,
       incidencias: incid,
-      pctIncidencias: regs.length ? incid / regs.length : null
+      paradas,
+      pctIncidencias: paradas ? incid / paradas : null
     };
   }
 
@@ -370,7 +373,55 @@ const Datos = (() => {
     return { etiquetas, creadas, entregadas, escala };
   }
 
+  function diasEntrega(o) {
+    if (o.abierta || !o.fecha || !o.fin) return null;
+    return Math.max(0, Math.round((o.fin - o.fecha) / 86400000));
+  }
+
+  function cuartiles(v) {
+    const a = v.slice().sort((x, y) => x - y);
+    const q = p => {
+      const i = (a.length - 1) * p;
+      const lo = Math.floor(i);
+      return a[lo] + (a[Math.min(a.length - 1, lo + 1)] - a[lo]) * (i - lo);
+    };
+    const q1 = q(0.25);
+    const q3 = q(0.75);
+    const iqr = q3 - q1;
+    const dentro = a.filter(x => x >= q1 - 1.5 * iqr && x <= q3 + 1.5 * iqr);
+    return { n: a.length, min: a[0], max: a[a.length - 1], q1, med: q(0.5), q3, media: a.reduce((s, x) => s + x, 0) / a.length, bigoteMin: dentro[0], bigoteMax: dentro[dentro.length - 1], atipicos: a.filter(x => x < q1 - 1.5 * iqr || x > q3 + 1.5 * iqr) };
+  }
+
+  function reasignaciones(M) {
+    const ids = new Set(M.ots.filter(o => !o.sinId).map(o => o.id));
+    const links = [];
+    M.ots.forEach(o => {
+      const refs = ((o.desc || '') + ' ').toUpperCase().match(/OTT[IRO]-\d{4}-\d{2,3}-[A-Z]/g) || [];
+      refs.forEach(r => { if (r !== o.id && ids.has(r)) links.push({ origen: r, destino: o.id }); });
+    });
+    return links;
+  }
+
+  function perdidasIncidencia(regs) {
+    const orden = regs.filter(r => r.fecha && r.ini != null && r.fin != null).slice().sort((a, b) => a.operario.localeCompare(b.operario) || (a.fecha - b.fecha) || (a.ini - b.ini));
+    const out = new Map();
+    orden.forEach((r, i) => {
+      if (r.tipoMotivo !== 'Incidencia') return;
+      const x = out.get(r.operario) || { horas: 0, medidas: 0, sinReanudar: 0 };
+      let sig = null;
+      for (let j = i + 1; j < orden.length; j++) {
+        const y = orden[j];
+        if (y.operario !== r.operario || y.fecha.getTime() !== r.fecha.getTime()) break;
+        if (y.ini >= r.fin) { sig = y; break; }
+      }
+      if (sig) { x.horas += (sig.ini - r.fin) / 60; x.medidas++; } else x.sinReanudar++;
+      out.set(r.operario, x);
+    });
+    return out;
+  }
+
   return {
+    diasEntrega, cuartiles, reasignaciones, perdidasIncidencia,
     GRUPOS, GRUPO_CORTO, ESTADOS, CRITICIDADES, clave, limpio,
     parseFecha, parseHora, parseDuracion, normalizar,
     filtrarOTs, filtrarRegistros, filtrarCierres, sumaPor, kpis, tendencia, enRango

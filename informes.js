@@ -6,10 +6,15 @@ const Informes = (() => {
     { k: 'estado', t: 'Cumplimiento por estado', def: true },
     { k: 'tendencia', t: 'Tendencia de OT', def: true },
     { k: 'tipo', t: 'Tipo de trabajo por origen', def: true },
-    { k: 'sector', t: 'OT por sector', def: true },
+    { k: 'solicitante', t: 'OT por solicitante y sector', def: true },
+    { k: 'criticidad', t: 'Criticidad', def: true },
+    { k: 'lugar', t: 'Lugar de trabajo', def: false },
+    { k: 'entrega', t: 'Tiempo de entrega por tipo', def: true },
+    { k: 'opEstado', t: 'OT por operario', def: true },
+    { k: 'reasignaciones', t: 'No entregadas y reasignaciones', def: true },
     { k: 'top', t: 'Concentración de horas-hombre', def: true },
-    { k: 'operarios', t: 'Horas-hombre por operario', def: true },
-    { k: 'maquinas', t: 'Horas por máquina-herramienta', def: false },
+    { k: 'operarios', t: 'Horas efectivas vs perdidas por operario', def: true },
+    { k: 'maquinas', t: 'Mantenimiento de máquinas', def: false },
     { k: 'motivos', t: 'Motivos de parada', def: true },
     { k: 'competencias', t: 'Competencias vs uso real', def: false },
     { k: 'backlog', t: 'Backlog abierto', def: true },
@@ -45,21 +50,34 @@ const Informes = (() => {
     const tipos = Array.from(Datos.sumaPor(ots, 'tipo').entries()).sort((a, b) => b[1] - a[1]).map(x => x[0]);
     const matriz = {};
     grupos.forEach(g => { matriz[g] = tipos.map(tp => ots.filter(o => o.grupo === g && o.tipo === tp).length); });
-    const sec = Array.from(Datos.sumaPor(ots, 'sector').entries()).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const colSec = ColoresSector.mapa(T);
+    const secs = Array.from(new Set(ots.map(o => o.sector).filter(Boolean)));
+    const ppal = secs.filter(x => colSec[x]);
+    const tot = grupos.map(g => ots.filter(o => o.grupo === g).length);
+    const seriesSol = ppal.map(sc => ({ nombre: sc, color: colSec[sc], valores: grupos.map(g => ots.filter(o => o.grupo === g && o.sector === sc).length) }));
+    if (secs.length > ppal.length || ots.some(o => !o.sector)) seriesSol.push({ nombre: 'Otros sectores', color: T.motivo.Laboral, valores: grupos.map(g => ots.filter(o => o.grupo === g && (!o.sector || !colSec[o.sector])).length) });
+    const crit = Datos.CRITICIDADES.filter(c => ots.some(o => o.criticidad === c));
+    const lug = Array.from(Datos.sumaPor(ots, 'lugar').entries()).sort((a, b) => b[1] - a[1]);
+    const opsE = Array.from(Datos.sumaPor(ots, 'operario').entries()).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    const promE = opsE.map(o2 => { const d = ots.filter(o => o.operario === o2).map(Datos.diasEntrega).filter(x => x != null); return d.length ? d.reduce((s2, x) => s2 + x, 0) / d.length : null; });
+    const perd = Datos.perdidasIncidencia(regs);
     const top = Array.from(Datos.sumaPor(regs, 'ot', x => x.horas).entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
     const op = Array.from(Datos.sumaPor(regs, 'operario', x => x.horas).entries()).sort((a, b) => b[1] - a[1]);
-    const mq = Array.from(Datos.sumaPor(regs, 'maquina', x => x.horas).entries()).sort((a, b) => b[1] - a[1]);
-    const mot = Array.from(Datos.sumaPor(regs, 'motivo').entries()).sort((a, b) => b[1] - a[1]);
+    const paradas = regs.filter(x => x.tipoMotivo !== 'Finalización');
+    const mot = Array.from(Datos.sumaPor(paradas, 'motivo').entries()).sort((a, b) => b[1] - a[1]);
     const tipoMot = new Map(regs.map(x => [x.motivo, x.tipoMotivo]));
     return {
       ots, regs, totH,
       tendencia: ['tendencia', Datos.tendencia(M, F, r), 420],
       tipo: ['apiladoTipoGrupo', { tipos, grupos, matriz, totales: tipos.map(tp => ots.filter(o => o.tipo === tp).length) }, 300],
-      sector: ['barrasH', { etiquetas: sec.map(x => x[0]), valores: sec.map(x => x[1]), color: F.grupo !== '*' ? Graficos.colorGrupo(F.grupo, T) : T.serie[0], etiqueta: i => fmt0(sec[i][1]) }, 300],
+      solicitante: ['apilado', { etiquetas: grupos.map(g => Datos.GRUPO_CORTO[g]), series: seriesSol, etiquetaSeg: (i, j, v) => fmtPct(tot[j] ? v / tot[j] : 0), etiquetaFin: j => fmt0(tot[j]) + ' OT' }, 260],
+      criticidad: ['dona', { etiquetas: crit, valores: crit.map(c => ots.filter(o => o.criticidad === c).length), colores: crit.map(c => T.criticidad[c]) }, 260, crit.map(c => [c, ots.filter(o => o.criticidad === c).length])],
+      lugar: ['dona', { etiquetas: lug.map(x => x[0]), valores: lug.map(x => x[1]), colores: lug.map((x, i) => [T.serie[0], T.serie[1], T.serie[4], T.serie[3]][i] || T.motivo.Otro) }, 260, lug],
+      opEstado: ['apilado', { etiquetas: opsE, series: Datos.ESTADOS.filter(e => ots.some(o => o.estado === e)).map(e => ({ nombre: e, color: T.estado[e], valores: opsE.map(o2 => ots.filter(o => o.operario === o2 && o.estado === e).length) })), etiquetaFin: j => promE[j] == null ? '' : 'x̄ ' + fmt1(promE[j]) + ' d' }, 300],
       top: ['barrasH', { etiquetas: top.map(x => x[0]), valores: top.map(x => x[1]), colores: top.map(x => { const o = otMap.get(x[0]); return Graficos.colorGrupo(o ? o.grupo : 'Otros', T); }), etiqueta: i => fmt0(top[i][1]) + ' h · ' + fmtPct(totH ? top[i][1] / totH : 0) }, 320],
-      operarios: ['barrasH', { etiquetas: op.map(x => x[0]), valores: op.map(x => x[1]), color: T.serie[0], etiqueta: i => fmt0(op[i][1]) + ' h · ' + fmtPct(totH ? op[i][1] / totH : 0) }, 300],
-      maquinas: ['barrasH', { etiquetas: mq.map(x => x[0]), valores: mq.map(x => x[1]), color: T.serie[2], etiqueta: i => fmt0(mq[i][1]) + ' h' }, 300],
-      motivos: ['barrasH', { etiquetas: mot.map(x => x[0]), valores: mot.map(x => x[1]), colores: mot.map(x => T.motivo[tipoMot.get(x[0])] || T.motivo.Otro), etiqueta: i => fmt0(mot[i][1]) + ' · ' + fmtPct(regs.length ? mot[i][1] / regs.length : 0) }, 320],
+      operarios: ['apilado', { etiquetas: op.map(x => x[0]), series: [{ nombre: 'Efectivas', color: T.serie[0], valores: op.map(x => x[1]) }, { nombre: 'Perdidas por incidencia', color: T.motivo.Incidencia, valores: op.map(x => (perd.get(x[0]) || { horas: 0 }).horas) }], etiquetaSeg: (i, j, v) => fmt0(v) + ' h', etiquetaFin: j => fmt0(op[j][1]) + ' h' }, 300],
+      motivos: ['barrasH', { etiquetas: mot.map(x => x[0]), valores: mot.map(x => x[1]), colores: mot.map(x => T.motivo[tipoMot.get(x[0])] || T.motivo.Otro), etiqueta: i => fmt0(mot[i][1]) + ' · ' + fmtPct(paradas.length ? mot[i][1] / paradas.length : 0) }, 320],
+      paradas,
       tipoMot, topIds: top.map(x => x[0]), otMap
     };
   }
@@ -73,7 +91,7 @@ const Informes = (() => {
     const imagenes = {};
     const img = (k, alt) => {
       const [tipo, d, alto] = G[k];
-      imagenes[k] = Graficos.imagen(tipo, d, 900, alto);
+      imagenes[k] = Graficos.imagen(tipo, d, tipo === 'dona' ? 420 : 900, alto);
       return '<img alt="' + esc(alt) + '" style="' + S.img + '" src="@@' + k + '@@">';
     };
     const filtrosTxt = [Filtros.etiquetaPeriodo(), F.grupo === '*' ? 'Todos los orígenes' : F.grupo]
@@ -88,7 +106,7 @@ const Informes = (() => {
       switch (s) {
         case 'kpis': {
           const c = [['OT del período', fmt0(k.total)], ['Cumplimiento', fmtPct(k.cumplimiento)], ['OT abiertas', fmt0(k.abiertas) + (k.criticasAbiertas ? ' (' + k.criticasAbiertas + ' alta)' : '')],
-            ['Antigüedad backlog', k.antiguedad == null ? '–' : fmt0(k.antiguedad) + ' d'], ['Horas-hombre', fmt0(k.hh) + ' h'], ['Tramos por incidencia', fmtPct(k.pctIncidencias)]];
+            ['Antigüedad backlog', k.antiguedad == null ? '–' : fmt0(k.antiguedad) + ' d'], ['Horas-hombre', fmt0(k.hh) + ' h'], ['Paradas por incidencia', fmtPct(k.pctIncidencias)]];
           h += secc('Indicadores clave') + '<table style="width:100%;border-collapse:separate;border-spacing:6px;"><tr>' + c.slice(0, 3).map(x => '<td style="' + S.kpi + '"><div style="' + S.kpiT + '">' + x[0] + '</div><div style="' + S.kpiV + '">' + x[1] + '</div></td>').join('') + '</tr><tr>' +
             c.slice(3).map(x => '<td style="' + S.kpi + '"><div style="' + S.kpiT + '">' + x[0] + '</div><div style="' + S.kpiV + '">' + x[1] + '</div></td>').join('') + '</tr></table>';
           break;
@@ -100,17 +118,53 @@ const Informes = (() => {
         }
         case 'tendencia': h += secc('Tendencia de OT (creadas vs entregadas)') + img('tendencia', 'Tendencia de OT'); break;
         case 'tipo': h += secc('Tipo de trabajo por origen') + img('tipo', 'Tipo de trabajo por origen'); break;
-        case 'sector': h += secc('OT por sector') + img('sector', 'OT por sector'); break;
+        case 'solicitante': h += secc('OT por solicitante y sector') + img('solicitante', 'OT por solicitante'); break;
+        case 'criticidad':
+        case 'lugar': {
+          const tt = s === 'criticidad' ? 'Criticidad' : 'Lugar de trabajo';
+          const filas = G[s][3];
+          const tot = filas.reduce((a, x) => a + x[1], 0);
+          h += secc(tt) + '<table style="width:100%;border-collapse:collapse;"><tr><td style="width:45%;vertical-align:middle;">' + img(s, tt).replace('max-width:720px', 'max-width:300px') + '</td><td style="vertical-align:middle;">' + tabla([tt, 'OT', '%'], filas.map(x => [esc(x[0]), fmt0(x[1]), fmtPct(tot ? x[1] / tot : 0)]), [1, 2]) + '</td></tr></table>';
+          break;
+        }
+        case 'entrega': {
+          const por = {};
+          G.ots.forEach(o => { const d = Datos.diasEntrega(o); if (d != null) (por[o.tipo] = por[o.tipo] || []).push(d); });
+          const filas = Object.keys(por).map(tp => [tp, Datos.cuartiles(por[tp])]).sort((a, b) => b[1].n - a[1].n);
+          h += secc('Tiempo de entrega por tipo de trabajo (días)') + (filas.length ? tabla(['Tipo', 'n', 'Mín', 'Q1', 'Mediana', 'Q3', 'Máx', 'Media'], filas.map(([tp, st]) => [esc(tp), String(st.n), fmt1(st.min), fmt1(st.q1), '<b>' + fmt1(st.med) + '</b>', fmt1(st.q3), fmt1(st.max), fmt1(st.media)]), [1, 2, 3, 4, 5, 6, 7]) + '<p style="' + S.p + 'margin-top:6px;">Desde la fecha programada hasta el cierre. La mediana es más representativa que la media cuando hay OT muy largas.</p>' : '<p style="' + S.p + '">Sin OT entregadas en el período.</p>');
+          break;
+        }
+        case 'opEstado': h += secc('OT por operario (estado y días promedio de entrega)') + img('opEstado', 'OT por operario'); break;
+        case 'reasignaciones': {
+          const links = Datos.reasignaciones(M);
+          const ori = Array.from(new Set(M.ots.filter(o => o.estado === 'No entregado').map(o => o.id).concat(links.map(l => l.origen))));
+          h += secc('No entregadas y reasignaciones') + (ori.length ? tabla(['OT no entregada', 'Operario', 'Reasignada a', 'Nuevo operario', 'Estado'], ori.map(id => {
+            const o = G.otMap.get(id);
+            const ds = links.filter(l => l.origen === id).map(l => G.otMap.get(l.destino)).filter(Boolean);
+            return [esc(id) + '<br><small>' + esc(o ? o.desc : '') + '</small>', esc(o ? o.operario : ''), ds.length ? ds.map(d => esc(d.id)).join('<br>') : '<b style="color:#dc3c3d">Sin reasignar</b>', ds.map(d => esc(d.operario)).join('<br>'), ds.map(d => punto(d.estado, T.estado[d.estado] || '#8e8e93')).join('<br>')];
+          })) : '<p style="' + S.p + '">No hay OT no entregadas.</p>');
+          break;
+        }
         case 'top':
           h += secc('Concentración de horas-hombre (top 8 OT)') + img('top', 'Top OT por horas') +
             tabla(['OT', 'Descripción', 'Equipo'], G.topIds.map(id => { const o = G.otMap.get(id); return [esc(id), esc(o ? o.desc : 'Sin maestro'), esc(o ? o.equipo : '')]; }));
           break;
-        case 'operarios': h += secc('Horas-hombre por operario') + img('operarios', 'Horas por operario'); break;
-        case 'maquinas': h += secc('Horas por máquina-herramienta') + img('maquinas', 'Horas por máquina'); break;
+        case 'operarios': h += secc('Horas efectivas vs perdidas por incidencia') + img('operarios', 'Horas por operario') + '<p style="' + S.p + 'margin-top:6px;">Horas perdidas: tiempo entre una parada por incidencia y la reanudación del mismo operario ese día (solo cuando hay reanudación registrada).</p>'; break;
+        case 'maquinas': {
+          const conf = new Map(M.mantenimiento.map(x => [x.maquina, x]));
+          const maqs = (M.competencias.maquinas.length ? M.competencias.maquinas : M.form.maquinas).filter(m => Datos.clave(m) !== 'ninguna');
+          h += secc('Mantenimiento de máquinas-herramienta') + tabla(['Máquina', 'Horas desde último mant.', 'Límite', 'Uso', 'Último mantenimiento'], maqs.map(m => {
+            const c = conf.get(m) || { limite: 0, ultimo: null };
+            const hs = M.registros.filter(x => x.maquina === m && (!c.ultimo || (x.fecha && x.fecha >= c.ultimo))).reduce((a, x) => a + x.horas, 0);
+            const pct = c.limite ? hs / c.limite : null;
+            return [esc(m), fmt0(hs) + ' h', c.limite ? fmt0(c.limite) + ' h' : '–', pct == null ? '–' : '<b style="color:' + (pct >= 0.9 ? '#dc3c3d' : pct >= 0.7 ? '#b56a00' : '#1f8a4c') + '">' + fmtPct(pct) + '</b>', c.ultimo ? fmtFC(c.ultimo) : '–'];
+          }), [1, 2, 3]);
+          break;
+        }
         case 'motivos': {
-          const inc = G.regs.filter(x => x.tipoMotivo === 'Incidencia').length;
+          const inc = G.paradas.filter(x => x.tipoMotivo === 'Incidencia').length;
           h += secc('Motivos de parada') + img('motivos', 'Motivos de parada') +
-            '<p style="font-size:12px;margin:6px 0;">' + fmtPct(G.regs.length ? inc / G.regs.length : 0) + ' de los tramos terminaron por una incidencia (' + inc + ' de ' + G.regs.length + '). El motivo indica por qué terminó el tramo, no el tiempo perdido.</p>';
+            '<p style="font-size:12px;margin:6px 0;">' + fmtPct(G.paradas.length ? inc / G.paradas.length : 0) + ' de las paradas fueron por una incidencia (' + inc + ' de ' + G.paradas.length + '). No incluye «Trabajo Finalizado».</p>';
           break;
         }
         case 'competencias': {
@@ -143,7 +197,7 @@ const Informes = (() => {
     });
     h += '<p style="' + S.p + 'margin-top:24px;">Taller CMP · Cerámica Marcos Paz · Planta CEVIL / YB</p></div>';
     return {
-      html: modo => h.replace(/@@([a-z]+)@@/g, (m, kk) => modo === 'correo' ? 'cid:' + kk : imagenes[kk]),
+      html: modo => h.replace(/@@([A-Za-z]+)@@/g, (m, kk) => modo === 'correo' ? 'cid:' + kk : imagenes[kk]),
       imagenes
     };
   }

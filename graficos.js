@@ -80,8 +80,13 @@ const Graficos = (() => {
           const v = ds.data[j];
           if (!v) return;
           const ancho = Math.abs(el.x - el.base);
-          if (ancho < 18) return;
-          ctx.fillText(String(v), el.base + (el.x - el.base) / 2, el.y);
+          const txt = opts.fmt ? opts.fmt(i, j, v, chart) : String(v);
+          if (!txt) return;
+          ctx.save();
+          ctx.font = '600 10px "JetBrains Mono", ui-monospace, monospace';
+          if (ancho < ctx.measureText(txt).width + 8) { ctx.restore(); return; }
+          ctx.fillText(txt, el.base + (el.x - el.base) / 2, el.y);
+          ctx.restore();
         });
       });
       ctx.restore();
@@ -111,10 +116,32 @@ const Graficos = (() => {
     }
   };
 
+  const centroPlugin = {
+    id: 'centro',
+    afterDraw(chart, args, opts) {
+      if (!opts || !opts.texto || chart.config.type !== 'doughnut') return;
+      const a = chart.chartArea;
+      const x = (a.left + a.right) / 2;
+      const y = (a.top + a.bottom) / 2;
+      const { ctx } = chart;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = opts.color;
+      ctx.font = '700 22px "JetBrains Mono", ui-monospace, monospace';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(opts.texto, x, y + 4);
+      ctx.fillStyle = opts.muted;
+      ctx.font = '600 11px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.textBaseline = 'top';
+      ctx.fillText(opts.sub, x, y + 8);
+      ctx.restore();
+    }
+  };
+
   let registrado = false;
   function registrar() {
     if (registrado || !window.Chart) return;
-    Chart.register(etiquetasPlugin, segmentosPlugin, todasPlugin);
+    Chart.register(etiquetasPlugin, segmentosPlugin, todasPlugin, centroPlugin);
     Chart.defaults.font.family = "'Plus Jakarta Sans', system-ui, sans-serif";
     Chart.defaults.font.size = 12;
     Chart.defaults.locale = 'es-AR';
@@ -128,13 +155,14 @@ const Graficos = (() => {
     const tt = context.tooltip;
     if (!tt || tt.opacity === 0) { Tip.ocultar(); return; }
     const rect = context.chart.canvas.getBoundingClientRect();
-    const titulo = (tt.title || []).map(esc).join(' ');
+    const titulo = context.chart.config.type === 'doughnut' ? '' : (tt.title || []).map(esc).join(' ');
     const filas = (tt.dataPoints || []).map(dp => {
       const ds = dp.dataset;
       const col = Array.isArray(ds.backgroundColor) ? ds.backgroundColor[dp.dataIndex] : (ds.borderColor && ds.type === 'line' ? ds.borderColor : ds.backgroundColor);
+      const etiqueta = context.chart.config.type === 'doughnut' ? dp.label : ds.label;
       const f = context.chart.options.plugins.formatoTip;
-      const valor = f ? f(dp) : fmt1(dp.parsed[context.chart.options.indexAxis === 'y' ? 'x' : 'y']);
-      return '<div class="tip-fila"><i style="background:' + col + '"></i><span>' + esc(ds.label || '') + '</span><b>' + esc(valor) + '</b></div>';
+      const valor = f ? f(dp) : fmt1(typeof dp.parsed === 'number' ? dp.parsed : dp.parsed[context.chart.options.indexAxis === 'y' ? 'x' : 'y']);
+      return '<div class="tip-fila"><i style="background:' + col + '"></i><span>' + esc(etiqueta || '') + '</span><b>' + esc(valor) + '</b></div>';
     }).join('');
     const extra = context.chart.options.plugins.extraTip ? context.chart.options.plugins.extraTip(tt.dataPoints[0]) : '';
     Tip.mostrar('<div class="tip-t">' + titulo + '</div>' + filas + (extra ? '<div class="tip-x">' + extra + '</div>' : ''), rect.left + tt.caretX, rect.top + tt.caretY);
@@ -182,8 +210,8 @@ const Graficos = (() => {
         data: {
           labels: d.etiquetas,
           datasets: [
-            barrasDS('Creadas', d.creadas, t.serie[0], t, { maxBarThickness: 22, categoryPercentage: 0.72, barPercentage: 0.88, borderRadius: { topLeft: 4, topRight: 4 } }),
-            barrasDS('Entregadas', d.entregadas, t.serie[2], t, { maxBarThickness: 22, categoryPercentage: 0.72, barPercentage: 0.88, borderRadius: { topLeft: 4, topRight: 4 } })
+            barrasDS('Creadas', d.creadas, t.serie[0], t, { maxBarThickness: 26, categoryPercentage: 0.5, barPercentage: 0.96, borderRadius: { topLeft: 4, topRight: 4 } }),
+            barrasDS('Entregadas', d.entregadas, t.serie[2], t, { maxBarThickness: 26, categoryPercentage: 0.5, barPercentage: 0.96, borderRadius: { topLeft: 4, topRight: 4 } })
           ]
         },
         options: o
@@ -203,6 +231,44 @@ const Graficos = (() => {
           datasets: d.grupos.map(g => barrasDS(Datos.GRUPO_CORTO[g] || g, d.matriz[g], colorGrupo(g, t), t, { borderWidth: { right: 2 }, borderSkipped: false, borderRadius: 4 }))
         },
         options: o
+      };
+    },
+    apilado(d, t) {
+      const o = base(t, { horizontal: true, leyenda: d.series.length > 1 });
+      o.scales.x.stacked = true;
+      o.scales.y.stacked = true;
+      if (d.max) o.scales.x.max = d.max;
+      o.plugins.formatoTip = d.formatoTip || (dp => fmt0(dp.parsed.x));
+      if (d.extraTip) o.plugins.extraTip = d.extraTip;
+      o.plugins.etiquetas = { color: t.muted, fmt: d.etiquetaFin || (i => fmt0(d.series.reduce((s, x) => s + (x.valores[i] || 0), 0))) };
+      o.plugins.segmentos = { color: 'rgba(255,255,255,.95)', fmt: d.etiquetaSeg || null };
+      o.plugins.legend.labels.filter = it => !d.ocultarLeyenda || !d.ocultarLeyenda.includes(it.text);
+      if (d.onClick) {
+        o.onClick = (e, els) => { if (els.length) d.onClick(d.etiquetas[els[0].index], d.series[els[0].datasetIndex]); };
+        o.onHover = (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; };
+      }
+      o.scales.y.ticks.callback = function (v) { const s = this.getLabelForValue(v); return s.length > 22 ? s.slice(0, 21) + '…' : s; };
+      return {
+        type: 'bar',
+        data: { labels: d.etiquetas, datasets: d.series.map(x => barrasDS(x.nombre, x.valores, x.color, t, { borderWidth: { right: 2 }, borderSkipped: false, borderRadius: 4 })) },
+        options: o
+      };
+    },
+    dona(d, t) {
+      const total = d.valores.reduce((s, x) => s + x, 0);
+      return {
+        type: 'doughnut',
+        data: { labels: d.etiquetas, datasets: [{ data: d.valores, backgroundColor: d.colores, hoverBackgroundColor: d.colores, borderColor: t.superficie, borderWidth: 2, hoverOffset: 6, borderRadius: 4 }] },
+        options: {
+          cutout: '64%',
+          layout: { padding: 8 },
+          plugins: {
+            legend: { display: false },
+            tooltip: { enabled: false, external: tooltipExterno },
+            formatoTip: dp => fmt0(dp.parsed) + ' · ' + fmtPct(total ? dp.parsed / total : 0),
+            centro: { texto: fmt0(total), sub: d.sub || 'OT', color: t.texto, muted: t.muted }
+          }
+        }
       };
     },
     barrasH(d, t) {
