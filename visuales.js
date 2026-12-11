@@ -57,41 +57,55 @@ const Visual = {
     }));
   },
 
-  cajas(filas, T) {
+  cajas(filas, T, ancho) {
     if (!filas.length) return vacio('No hay OT entregadas con fecha programada en el período');
-    const W = 640;
-    const izq = 112;
-    const der = 190;
-    const alto = 38;
-    const H = filas.length * alto + 34;
+    const W = Math.max(560, Math.round(ancho || 900));
+    const H = 360;
+    const izq = 46, der = 16, arr = 18, abj = 62;
     const maxD = Math.max(1, ...filas.map(f => f.st.max));
     const tope = [1, 3, 7, 15, 30, 60, 120, 240, 480].find(x => x >= maxD) || maxD;
-    const lx = d => izq + (Math.log10(1 + d) / Math.log10(1 + tope)) * (W - izq - der);
+    const ly = d => arr + (1 - Math.log10(1 + Math.max(0, d)) / Math.log10(1 + tope)) * (H - arr - abj);
     const ticks = [0, 1, 3, 7, 15, 30, 60, 120, 240, 480].filter(x => x <= tope);
-    let s = '<svg class="cajas" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Días de entrega por tipo de trabajo">';
-    ticks.forEach(tk => { const x = lx(tk); s += '<line x1="' + x + '" x2="' + x + '" y1="6" y2="' + (H - 24) + '" class="cj-grilla"/><text x="' + x + '" y="' + (H - 8) + '" class="cj-eje" text-anchor="middle">' + tk + '</text>'; });
+    const slot = (W - izq - der) / filas.length;
+    const bw = Math.min(64, slot * 0.32);
+    const dato = (x, y, txt, cls) => '<text x="' + x + '" y="' + (y + 3.5) + '" class="' + (cls || 'cj-dato') + '">' + txt + '</text>';
+    let s = '<svg class="cajas" width="100%" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Días de entrega por tipo de trabajo">';
+    ticks.forEach(tk => { const y = ly(tk); s += '<line x1="' + izq + '" x2="' + (W - der) + '" y1="' + y + '" y2="' + y + '" class="cj-grilla"/><text x="' + (izq - 8) + '" y="' + (y + 3.5) + '" class="cj-eje" text-anchor="end">' + tk + '</text>'; });
+    s += '<text x="12" y="' + ((H - abj + arr) / 2) + '" class="cj-eje" text-anchor="middle" transform="rotate(-90 12 ' + ((H - abj + arr) / 2) + ')">días (escala log.)</text>';
     filas.forEach((f, i) => {
-      const y = 10 + i * alto + alto / 2 - 4;
+      const cx = izq + slot * i + slot / 2;
       const c = f.color;
       const st = f.st;
+      const xd = cx + bw / 2 + 7;
       const info = esc(f.nombre) + '|' + st.n + '|' + fmt1(st.min) + '|' + fmt1(st.q1) + '|' + fmt1(st.med) + '|' + fmt1(st.q3) + '|' + fmt1(st.max) + '|' + fmt1(st.media);
       s += '<g class="cj-fila" data-info="' + info + '" style="--i:' + i + '">' +
-        '<rect x="0" y="' + (y - alto / 2 + 4) + '" width="' + W + '" height="' + (alto - 2) + '" class="cj-hit"/>' +
-        '<text x="' + (izq - 10) + '" y="' + (y + 4) + '" text-anchor="end" class="cj-tipo">' + esc(f.nombre) + '</text>';
+        '<rect x="' + (izq + slot * i + 2) + '" y="' + (arr - 8) + '" width="' + (slot - 4) + '" height="' + (H - arr + 4) + '" rx="8" class="cj-hit"/>' +
+        '<text x="' + cx + '" y="' + (H - abj + 22) + '" text-anchor="middle" class="cj-tipo">' + esc(f.nombre) + '</text>' +
+        '<text x="' + cx + '" y="' + (H - abj + 38) + '" text-anchor="middle" class="cj-sub">' + st.n + ' OT · x̄ ' + fmt1(st.media) + ' d</text>';
+      const etiq = [];
       if (st.n >= 2) {
-        s += '<line x1="' + lx(st.bigoteMin) + '" x2="' + lx(st.bigoteMax) + '" y1="' + y + '" y2="' + y + '" stroke="' + c + '" stroke-width="1.5"/>' +
-          '<line x1="' + lx(st.bigoteMin) + '" x2="' + lx(st.bigoteMin) + '" y1="' + (y - 6) + '" y2="' + (y + 6) + '" stroke="' + c + '" stroke-width="1.5"/>' +
-          '<line x1="' + lx(st.bigoteMax) + '" x2="' + lx(st.bigoteMax) + '" y1="' + (y - 6) + '" y2="' + (y + 6) + '" stroke="' + c + '" stroke-width="1.5"/>' +
-          '<rect class="cj-caja" x="' + lx(st.q1) + '" y="' + (y - 10) + '" width="' + Math.max(3, lx(st.q3) - lx(st.q1)) + '" height="20" rx="4" fill="' + c + '" fill-opacity=".22" stroke="' + c + '" stroke-width="1.5"/>' +
-          '<line x1="' + lx(st.med) + '" x2="' + lx(st.med) + '" y1="' + (y - 10) + '" y2="' + (y + 10) + '" stroke="' + c + '" stroke-width="2.5"/>';
-        st.atipicos.forEach(a => { s += '<circle cx="' + lx(a) + '" cy="' + y + '" r="3.2" fill="none" stroke="' + c + '" stroke-width="1.5"/>'; });
+        s += '<line x1="' + cx + '" x2="' + cx + '" y1="' + ly(st.bigoteMax) + '" y2="' + ly(st.q3) + '" stroke="' + c + '" stroke-width="1.5"/>' +
+          '<line x1="' + cx + '" x2="' + cx + '" y1="' + ly(st.q1) + '" y2="' + ly(st.bigoteMin) + '" stroke="' + c + '" stroke-width="1.5"/>' +
+          '<line x1="' + (cx - bw / 4) + '" x2="' + (cx + bw / 4) + '" y1="' + ly(st.bigoteMax) + '" y2="' + ly(st.bigoteMax) + '" stroke="' + c + '" stroke-width="1.5"/>' +
+          '<line x1="' + (cx - bw / 4) + '" x2="' + (cx + bw / 4) + '" y1="' + ly(st.bigoteMin) + '" y2="' + ly(st.bigoteMin) + '" stroke="' + c + '" stroke-width="1.5"/>' +
+          '<rect class="cj-caja" x="' + (cx - bw / 2) + '" y="' + ly(st.q3) + '" width="' + bw + '" height="' + Math.max(3, ly(st.q1) - ly(st.q3)) + '" rx="4" fill="' + c + '" fill-opacity=".22" stroke="' + c + '" stroke-width="1.5"/>' +
+          '<line x1="' + (cx - bw / 2) + '" x2="' + (cx + bw / 2) + '" y1="' + ly(st.med) + '" y2="' + ly(st.med) + '" stroke="' + c + '" stroke-width="2.5"/>';
+        st.atipicos.forEach(a => { s += '<circle cx="' + cx + '" cy="' + ly(a) + '" r="3.4" fill="' + T.superficie + '" stroke="' + c + '" stroke-width="1.5"/>'; });
+        const outs = Array.from(new Set(st.atipicos.map(a => Math.round(a * 10) / 10)));
+        outs.forEach(a => etiq.push([ly(a), fmt1(a), 'cj-dato cj-out']));
+        etiq.push([ly(st.bigoteMax), 'máx ' + fmt1(st.bigoteMax)], [ly(st.q3), 'Q3 ' + fmt1(st.q3)], [ly(st.med), 'med ' + fmt1(st.med), 'cj-dato cj-med'], [ly(st.q1), 'Q1 ' + fmt1(st.q1)], [ly(st.bigoteMin), 'mín ' + fmt1(st.bigoteMin)]);
       } else {
-        s += '<circle cx="' + lx(st.med) + '" cy="' + y + '" r="4" fill="' + c + '"/>';
+        s += '<circle cx="' + cx + '" cy="' + ly(st.med) + '" r="5" fill="' + c + '"/>';
+        etiq.push([ly(st.med), fmt1(st.med) + ' d', 'cj-dato cj-med']);
       }
-      s += '<path d="M' + lx(st.media) + ' ' + (y - 5) + ' l5 5 l-5 5 l-5 -5 z" class="cj-media"/>' +
-        '<text x="' + (W - der + 8) + '" y="' + (y + 4) + '" class="cj-dato">x̄ ' + fmt1(st.media) + ' d · med ' + fmt1(st.med) + ' · n ' + st.n + '</text></g>';
+      s += '<path d="M' + cx + ' ' + (ly(st.media) - 5) + ' l5 5 l-5 5 l-5 -5 z" class="cj-media"/>' + (st.n >= 2 ? '<text x="' + (cx - bw / 2 - 7) + '" y="' + (ly(st.media) + 3.5) + '" text-anchor="end" class="cj-dato cj-mm">x̄ ' + fmt1(st.media) + '</text>' : '');
+      const yMed = ly(st.med);
+      const fil = etiq.filter(e => /cj-med/.test(e[2] || '') || Math.abs(e[0] - yMed) > 2).filter((e, k, arr) => arr.findIndex(x => Math.abs(x[0] - e[0]) < 1 && x[1].replace(/^\D+/, '') === e[1].replace(/^\D+/, '')) === k).sort((x, y) => x[0] - y[0]);
+      let ult = -99;
+      fil.forEach(e => { const y = Math.max(e[0], ult + 11.5); s += dato(xd, y, e[1], e[2]); ult = y; });
+      s += '</g>';
     });
-    s += '</svg><div class="cj-ley"><span><i class="cj-l-caja"></i>50 % central</span><span><i class="cj-l-med"></i>mediana</span><span><i class="cj-l-media"></i>media</span><span><i class="cj-l-out"></i>atípico</span></div>';
+    s += '</svg><div class="cj-ley"><span><i class="cj-l-caja"></i>50 % central (Q1–Q3)</span><span><i class="cj-l-med"></i>mediana</span><span><i class="cj-l-media"></i>media</span><span><i class="cj-l-out"></i>atípico</span><span class="cj-eje-t">bigotes hasta 1,5 × rango intercuartil</span></div>';
     return s;
   },
   enlazarCajas(raiz) {

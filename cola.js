@@ -35,9 +35,10 @@ const Cola = {
     let enviados = 0;
     let errores = 0;
     try {
-      for (const it of this.mios().filter(x => x.estado === 'pendiente')) {
+      const lista = this.mios().filter(x => x.estado === 'pendiente');
+      for (const it of lista) {
         try {
-          await api(it.accion, it.datos);
+          await api(it.accion, Object.assign({}, it.datos, { conDatos: it === lista[lista.length - 1] }));
           this.quitar(it.id);
           enviados++;
         } catch (e) {

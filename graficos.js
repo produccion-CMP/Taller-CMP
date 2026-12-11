@@ -265,7 +265,7 @@ const Graficos = (() => {
           plugins: {
             legend: { display: false },
             tooltip: { enabled: false, external: tooltipExterno },
-            formatoTip: dp => fmt0(dp.parsed) + ' · ' + fmtPct(total ? dp.parsed / total : 0),
+            formatoTip: d.formatoTip || (dp => fmt0(dp.parsed) + ' · ' + fmtPct(total ? dp.parsed / total : 0)),
             centro: { texto: fmt0(total), sub: d.sub || 'OT', color: t.texto, muted: t.muted }
           }
         }

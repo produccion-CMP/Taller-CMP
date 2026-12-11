@@ -10,6 +10,7 @@ const NF0 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
 const NF1 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1, minimumFractionDigits: 0 });
 const fmt0 = n => NF0.format(n || 0);
 const fmt1 = n => NF1.format(n || 0);
+const fmtNum = n => Number.isInteger(n) ? fmt0(n) : NF1.format(n || 0);
 const fmtPct = n => (n == null || !isFinite(n)) ? '–' : NF0.format(n * 100) + ' %';
 const fmtH = n => NF1.format(n || 0) + ' h';
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -33,6 +34,7 @@ const ICON = {
   imprimir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2"/><rect x="6" y="14" width="12" height="7"/></svg>',
   salir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>',
   llave: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></svg>',
+  doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
   editar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
   mas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
@@ -88,12 +90,16 @@ const Sesion = {
 const Perfil = { publico: null, get actual() { return Sesion.p || this.publico; } };
 const puede = (...ks) => !!(Perfil.actual && ks.some(k => Perfil.actual.permisos.includes(k)));
 
+const ESCRITURAS = ['registrarAvance', 'cerrarOT', 'crearOT', 'editarOT', 'equipoGuardar', 'equipoEliminar', 'mantGuardar', 'sectorGuardar', 'tareaGuardar', 'tareaEliminar', 'maquinaGuardar', 'maquinaEliminar', 'operarioGuardar', 'competenciaGuardar', 'motivoGuardar', 'motivoEliminar', 'listaGuardar', 'materialGuardar', 'materialEliminar', 'catalogoLote'];
+
 async function api(accion, params) {
   if (!window.CONFIG || !CONFIG.API_URL) throw new ErrorApi('Falta configurar API_URL en config.js', true);
   const cuerpo = Object.assign({ accion: accion }, params || {});
+  if (ESCRITURAS.includes(accion) && cuerpo.conDatos !== false) cuerpo.conDatos = true;
+  else delete cuerpo.conDatos;
   if (accion !== 'login') {
     if (Sesion.datos) cuerpo.token = Sesion.datos.token;
-    else if (accion !== 'datos') throw new ErrorApi('Ingresá con tu usuario', false);
+    else if (accion !== 'datos' && accion !== 'version') throw new ErrorApi('Ingresá con tu usuario', false);
   }
   let r;
   try {
@@ -105,6 +111,10 @@ async function api(accion, params) {
   let j;
   try { j = await r.json(); } catch (e) { throw new ErrorApi('Respuesta inválida del servidor', true); }
   if (!j.ok) throw new ErrorApi(j.error || 'Error desconocido', j.auth !== false);
+  if (cuerpo.conDatos && j.data && typeof j.data === 'object' && Object.prototype.hasOwnProperty.call(j.data, '__r')) {
+    if (j.data.__datos) window.DatosFrescos = { crudo: j.data.__datos, t: Date.now() };
+    return j.data.__r;
+  }
   return j.data;
 }
 

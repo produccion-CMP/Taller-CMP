@@ -4,6 +4,7 @@ const App = { M: null, vista: 'resumen' };
 
 const chip = (txt, col, cls) => '<span class="chip ' + (cls || '') + '"><i style="background:' + col + '"></i>' + esc(txt) + '</span>';
 const chipEstado = e => chip(e || '–', Graficos.T().estado[e] || '#8e8e93', 'estado');
+const chipCierre = o => o && o.pendienteCierre ? chip('Finalizada · cierre pendiente', 'var(--ok)', 'chip-fin') : '';
 const chipCrit = c => chip(c || '–', Graficos.T().criticidad[c] || '#8e8e93', 'crit');
 const tarjeta = (i, cls, titulo, sub, cuerpo, extra) =>
   '<section class="card ' + (cls || '') + '" style="--i:' + i + '"><header class="card-h"><div><h3>' + titulo + '</h3>' + (sub ? '<p>' + sub + '</p>' : '') + '</div>' + (extra || '') + '</header>' + cuerpo + '</section>';
@@ -110,6 +111,23 @@ function pintarDona(id, etiquetas, valores, colores, alClic) {
   if (alClic) $$('#' + id + 'Ley .dl-f').forEach(b => b.onclick = () => alClic(b.dataset.v));
 }
 
+function pintarDonaCumpl(id, grupos, ots, campo, color, alClic) {
+  const total = ots.length;
+  const et = [], val = [], col = [], cla = [];
+  const filas = grupos.map(g => {
+    const de = ots.filter(o => o[campo] === g);
+    const ok = de.filter(o => o.estado === 'Entregado').length;
+    et.push(g + ' · entregadas', g + ' · sin entregar'); val.push(ok, de.length - ok); col.push(color(g), color(g) + '4d'); cla.push(g, g);
+    return { g, n: de.length, ok };
+  });
+  const okT = filas.reduce((s, f) => s + f.ok, 0);
+  Graficos.render(id, $('#' + id), 'dona', { etiquetas: et, valores: val, colores: col, sub: fmtPct(total ? okT / total : 0) + ' cumpl.', formatoTip: dp => { const f = filas[dp.dataIndex >> 1]; return fmt0(dp.parsed) + ' de ' + f.n + ' OT · ' + fmtPct(f.n ? dp.parsed / f.n : 0); } });
+  $('#' + id + 'Ley').innerHTML = filas.map(f => '<button class="dl-f dl-c" data-v="' + esc(f.g) + '"><i style="background:linear-gradient(90deg,' + color(f.g) + ' 50%,' + color(f.g) + '4d 50%)"></i><span>' + esc(f.g) + '</span><b class="num">' + fmt0(f.n) + '</b><small class="num">' + fmtPct(total ? f.n / total : 0) + '</small>' +
+    '<em class="dl-cum"><span class="dl-bar"><span style="width:' + (f.n ? f.ok / f.n * 100 : 0) + '%;background:' + color(f.g) + '"></span></span><span class="num">' + fmtPct(f.n ? f.ok / f.n : 0) + ' cumplido · ' + f.ok + '/' + f.n + '</span></em></button>').join('') +
+    '<p class="dl-nota"><i class="dl-m"></i>color pleno: entregadas · <i class="dl-m t"></i>translúcido: sin entregar</p>';
+  if (alClic) $$('#' + id + 'Ley .dl-f').forEach(b => b.onclick = () => alClic(b.dataset.v));
+}
+
 const VResumen = {
   montar() {
     $('#app').innerHTML =
@@ -122,11 +140,11 @@ const VResumen = {
         tarjeta(3, '', 'Tipo de trabajo por origen', 'Cantidad de OT · columna D (Solicitante)', lienzo('cTipo', 250)) +
         tarjeta(4, '', 'OT por solicitante', 'División por sector · % de cada solicitante · clic en un sector para filtrar', lienzo('cSol', 250)) +
       '</div>' +
-      '<div class="grid g3">' +
-        tarjeta(5, '', 'Criticidad', 'Cantidad y % de OT', donaHTML('cCrit')) +
+      '<div class="grid g2">' +
+        tarjeta(5, '', 'Criticidad y cumplimiento', 'Cantidad, % de OT y % entregado de cada criticidad', donaHTML('cCrit')) +
         tarjeta(6, '', 'Lugar de trabajo', 'Cantidad y % de OT', donaHTML('cLug')) +
-        tarjeta(7, 'span2', 'Tiempo de entrega por tipo de trabajo', 'Días desde la fecha programada hasta el cierre · OT entregadas', '<div id="cajas" class="cajas-wrap"></div>') +
       '</div>' +
+      tarjeta(7, '', 'Tiempo de entrega por tipo de trabajo', 'Días desde la fecha programada hasta el cierre · OT entregadas · pasá el mouse sobre un tipo para ver el detalle', '<div id="cajas" class="cajas-wrap"></div>') +
       '<div class="grid g2">' +
         tarjeta(8, '', 'Concentración de horas-hombre', 'Las 8 OT con más horas registradas · % del total', lienzo('cTop', 280)) +
         tarjeta(9, '', 'Backlog abierto', 'Estado actual, ordenado por antigüedad', '<div class="lista" id="backlog"></div>') +
@@ -147,7 +165,7 @@ const VResumen = {
       { t: 'OT abiertas', v: k.abiertas, f: fmt0, s: k.criticasAbiertas ? '<b class="txt-mal">' + k.criticasAbiertas + ' de criticidad alta</b>' : 'Ninguna de criticidad alta', d: '<span class="delta neutro">estado actual</span>' },
       { t: 'Antigüedad del backlog', v: k.antiguedad, f: x => x == null ? '–' : fmt0(x) + ' d', s: k.antiguedadMax != null ? 'máx. ' + k.antiguedadMax + ' días' : 'Sin OT abiertas', d: '<span class="delta neutro">promedio de días que llevan abiertas, desde su fecha programada</span>', ayuda: 'Toma las OT que todavía no se entregaron (pendientes, en curso y no entregadas) y calcula cuántos días pasaron desde su fecha programada hasta hoy. Muestra el promedio y el máximo. Cuanto más alto, más atrasado está el trabajo pendiente.' },
       { t: 'Horas-hombre', v: k.hh, f: x => fmt0(x) + ' h', s: k.tramos + ' tramos registrados', d: deltaChip(k.hh, kp && kp.hh, 0, x => fmt0(x) + ' h') },
-      { t: 'Paradas por incidencia', v: k.pctIncidencias, f: fmtPct, s: k.incidencias + ' de ' + k.paradas + ' paradas', d: deltaChip(k.pctIncidencias, kp && kp.pctIncidencias, -1, x => fmt0(x * 100) + ' pts'), ayuda: 'Porcentaje de las paradas (sin contar «Trabajo Finalizado») que se debieron a una incidencia: avería, interrupción, falta de insumos o repuestos, etc.' }
+      { t: 'Paradas por incidencia', v: k.pctIncidencias, f: fmtPct, s: k.incidencias + ' de ' + k.paradas + ' paradas', d: deltaChip(k.pctIncidencias, kp && kp.pctIncidencias, -1, x => fmt0(x * 100) + ' pts'), ayuda: 'Porcentaje de las paradas (sin contar «Trabajo Finalizado» ni «Fin de jornada») que se debieron a una incidencia: avería, interrupción, falta de insumos o repuestos, etc.' }
     ];
     const cont = $('#kpis');
     if (!cont.children.length) {
@@ -198,14 +216,15 @@ const VResumen = {
     });
 
     const crit = Datos.CRITICIDADES.filter(c => ots.some(o => o.criticidad === c));
-    pintarDona('cCrit', crit, crit.map(c => ots.filter(o => o.criticidad === c).length), crit.map(c => T.criticidad[c]), v => Filtros.alternar('criticidad', v));
+    pintarDonaCumpl('cCrit', crit, ots, 'criticidad', c => T.criticidad[c], v => Filtros.alternar('criticidad', v));
     const lugares = Array.from(Datos.sumaPor(ots, 'lugar').entries()).sort((a, b) => b[1] - a[1]);
     pintarDona('cLug', lugares.map(x => x[0]), lugares.map(x => x[1]), lugares.map((x, i) => [T.serie[0], T.serie[1], T.serie[4], T.serie[3]][i] || T.motivo.Otro), v => Filtros.alternar('lugar', v));
 
     const porTipo = {};
     ots.forEach(o => { const d = Datos.diasEntrega(o); if (d != null) (porTipo[o.tipo] = porTipo[o.tipo] || []).push(d); });
     const filasCaja = Object.keys(porTipo).map(tp => ({ nombre: tp, color: Graficos.colorTipo(tp, T), st: Datos.cuartiles(porTipo[tp]) })).sort((a, b) => b.st.n - a.st.n);
-    $('#cajas').innerHTML = Visual.cajas(filasCaja, T);
+    VResumen._cajas = filasCaja;
+    $('#cajas').innerHTML = Visual.cajas(filasCaja, T, $('#cajas').clientWidth);
     Visual.enlazarCajas($('#cajas'));
 
     const regs = Datos.filtrarRegistros(M, F, r);
@@ -231,7 +250,7 @@ const VResumen = {
       return '<button class="fila-b" data-ot="' + esc(o.id) + '" style="--i:' + i + '">' +
         '<span class="dias num ' + (dias > 60 ? 'mal' : dias > 30 ? 'warn' : '') + '">' + (dias == null ? 's/f' : dias + 'd') + '</span>' +
         '<span class="fb-txt"><b>' + esc(o.sinId ? 'Pre-OT' : o.id) + req + '</b><small>' + esc(o.desc || '–') + '</small><small class="faint">' + esc([o.equipo, o.sector, o.operario].filter(Boolean).join(' · ')) + '</small></span>' +
-        '<span class="fb-chips">' + chipCrit(o.criticidad) + chipEstado(o.estado) + '</span></button>';
+        '<span class="fb-chips">' + chipCrit(o.criticidad) + (o.pendienteCierre ? chipCierre(o) : chipEstado(o.estado)) + '</span></button>';
     }).join('') : vacio('No hay OT abiertas con estos filtros');
     $$('#backlog .fila-b').forEach(b => b.onclick = () => Drawer.ot(b.dataset.ot));
 
@@ -264,11 +283,11 @@ const VEquipo = {
     $('#app').innerHTML =
       '<div class="grid g2">' +
         tarjeta(0, '', 'OT por operario', 'Estado de las OT asignadas · al final, días promedio de entrega de las finalizadas', lienzo('cOpEst', 300)) +
-        tarjeta(1, '', 'Horas-hombre por operario', 'Horas efectivas registradas vs horas perdidas por incidencias', lienzo('cOper', 300) + '<p class="nota" id="notaPerd"></p>') +
+        tarjeta(1, '', 'Horas-hombre por operario', 'Horas efectivas vs tiempo perdido (tramos de pérdida y espera hasta retomar)', lienzo('cOper', 300) + '<p class="nota" id="notaPerd"></p>') +
       '</div>' +
       tarjeta(2, 'hud', 'Mantenimiento de máquinas-herramienta', 'Horas de uso desde el último mantenimiento contra el límite definido · no depende de los filtros', '<div id="mantGrid" class="mant-grid"></div>') +
       '<div class="grid g2">' +
-        tarjeta(3, '', 'Motivos de parada', 'Sin contar «Trabajo Finalizado» · cantidad y % de paradas', lienzo('cMot', 300) + '<div class="ley-motivos" id="leyMot"></div>') +
+        tarjeta(3, '', 'Motivos de parada', 'Sin contar «Trabajo Finalizado» ni «Fin de jornada» · cantidad y % de paradas', lienzo('cMot', 300) + '<div class="ley-motivos" id="leyMot"></div>') +
         tarjeta(4, '', 'Lectura de paradas', '', '<div id="lecturaMot" class="lectura"></div>') +
       '</div>';
   },
@@ -293,27 +312,30 @@ const VEquipo = {
       onClick: op => Filtros.alternar('operario', op)
     });
 
-    const perd = Datos.perdidasIncidencia(regs);
+    const perd = Datos.perdidasIncidencia(regs, M.registros);
     const opsH = Array.from(Datos.sumaPor(regs, 'operario', x => x.horas).entries()).sort((a, b) => b[1] - a[1]).map(x => x[0]);
-    const efec = opsH.map(op => regs.filter(x => x.operario === op).reduce((s, x) => s + x.horas, 0));
-    const lost = opsH.map(op => (perd.get(op) || { horas: 0 }).horas);
+    const efec = opsH.map(op => regs.filter(x => x.operario === op).reduce((s, x) => s + x.efectivas, 0));
+    const ptr = opsH.map(op => (perd.get(op) || { tramo: 0 }).tramo);
+    const pes = opsH.map(op => (perd.get(op) || { espera: 0 }).espera);
     Graficos.render('oper', $('#cOper'), 'apilado', {
       etiquetas: opsH,
-      series: [{ nombre: 'Efectivas', color: T.serie[0], valores: efec }, { nombre: 'Perdidas por incidencia', color: T.motivo.Incidencia, valores: lost }],
-      etiquetaFin: j => fmt0(efec[j]) + ' h' + (lost[j] >= 0.1 ? ' · ' + fmt1(lost[j]) + ' h perd.' : ''),
-      etiquetaSeg: (i, j, v) => i === 0 ? fmt0(v) + ' h' : '',
+      series: [{ nombre: 'Efectivas', color: T.serie[0], valores: efec }, { nombre: 'Tramos de pérdida', color: T.motivo.Incidencia, valores: ptr }, { nombre: 'Espera hasta retomar', color: T.serie[3], valores: pes }],
+      etiquetaFin: j => fmt0(efec[j]) + ' h' + (ptr[j] + pes[j] >= 0.1 ? ' · ' + fmt1(ptr[j] + pes[j]) + ' h perd.' : ''),
+      etiquetaSeg: (i, j, v) => fmt0(v) + ' h',
       formatoTip: dp => fmtH(dp.parsed.x),
-      extraTip: dp => { const x = perd.get(opsH[dp.dataIndex]); return x ? (x.medidas + x.sinReanudar) + ' incidencias · ' + x.sinReanudar + ' sin hora de reanudación' : 'Sin incidencias'; },
+      extraTip: dp => { const x = perd.get(opsH[dp.dataIndex]); return x ? x.medidas + ' pérdidas medidas' + (x.sinReanudar ? ' · ' + x.sinReanudar + ' cortes sin retomar (no suman)' : '') : 'Sin pérdidas'; },
       onClick: op => Filtros.alternar('operario', op)
     });
     let tm = 0;
     let ts = 0;
-    perd.forEach(x => { tm += x.medidas; ts += x.sinReanudar; });
-    $('#notaPerd').textContent = (tm + ts) ? 'Horas perdidas = tiempo entre una parada por incidencia y la siguiente reanudación del mismo operario ese día. ' + ts + ' de ' + (tm + ts) + ' incidencias no tienen reanudación registrada, así que no suman. Con el cronómetro (pausa → reanudar) se miden completas.' : 'Sin incidencias en el período.';
+    let ht = 0;
+    let he = 0;
+    perd.forEach(x => { tm += x.medidas; ts += x.sinReanudar; ht += x.tramo; he += x.espera; });
+    $('#notaPerd').innerHTML = (tm + ts) ? '<b>Tramos de pérdida</b> (' + fmt1(ht) + ' h): horas de tramos con motivos que ya son tiempo perdido (sin insumos, sin repuesto, avería, mantenimiento). <b>Espera hasta retomar</b> (' + fmt1(he) + ' h): desde que la OT se corta por otro motivo hasta que el mismo operario la retoma, contando solo su horario de trabajo de cada día; tras «Fin de jornada» cuenta solo si al día siguiente empezó con otra OT. ' + (ts ? ts + ' cortes no se retomaron y no suman. ' : '') + 'Se configura por motivo en Admin › Catálogos.' : 'Sin pérdidas en el período.';
 
     this.mantenimiento();
 
-    const paradas = regs.filter(x => x.tipoMotivo !== 'Finalización');
+    const paradas = regs.filter(Datos.esParada);
     const mot = Array.from(Datos.sumaPor(paradas, 'motivo').entries()).sort((a, b) => b[1] - a[1]);
     const tipoDe = new Map(paradas.map(x => [x.motivo, x.tipoMotivo]));
     const n = paradas.length;
@@ -335,8 +357,8 @@ const VEquipo = {
       '<div class="lect-num"><b class="num">' + fmtPct(inc.length / n) + '</b><span>de las paradas fueron por una <b>incidencia</b> (' + inc.length + ' de ' + n + ')</span></div>' +
       (porMotInc.length ? '<p>Principal: <b>' + esc(porMotInc[0][0]) + '</b> con ' + porMotInc[0][1] + ' paradas (' + fmtPct(porMotInc[0][1] / inc.length) + ' de las incidencias).</p>' : '') +
       (porOpInc.length ? '<p>Operario más afectado: <b>' + esc(porOpInc[0][0]) + '</b> (' + porOpInc[0][1] + ' paradas).</p>' : '') +
-      (fin ? '<p class="faint">Además hubo ' + fin + ' cierres por «Trabajo Finalizado», que no cuentan como parada.</p>' : '') +
-      '<p class="nota">Con el cronómetro, el tiempo entre una pausa y la reanudación queda registrado y permite medir horas perdidas por motivo.</p>'
+      (fin ? '<p class="faint">No cuentan como parada: ' + regs.filter(x => x.tipoMotivo === 'Finalización').length + ' «Trabajo Finalizado» y ' + regs.filter(x => x.computo === 'Fin de jornada').length + ' «Fin de jornada».</p>' : '') +
+      (() => { const ev = (perd.eventos || []); const pm = Array.from(ev.reduce((m, e) => m.set(e.motivo, (m.get(e.motivo) || 0) + e.horas), new Map()).entries()).sort((a, b) => b[1] - a[1]); return pm.length ? '<p>Tiempo perdido por motivo: ' + pm.slice(0, 4).map(x => '<b>' + esc(x[0]) + '</b> ' + fmt1(x[1]) + ' h').join(' · ') + '.</p>' : ''; })()
     ) : vacio();
   },
   mantenimiento() {
@@ -347,7 +369,7 @@ const VEquipo = {
     const hoy = hoy0();
     const filas = maquinas.map(m => {
       const c = conf.get(m) || { limite: 0, ultimo: null, icono: '' };
-      const horas = M.registros.filter(x => x.maquina === m && (!c.ultimo || (x.fecha && x.fecha >= c.ultimo))).reduce((s, x) => s + x.horas, 0);
+      const horas = M.registros.filter(x => x.maquina === m && (!c.ultimo || (x.fecha && x.fecha >= c.ultimo))).reduce((s, x) => s + x.efectivas, 0);
       const pct = c.limite ? horas / c.limite : null;
       return { m, c, horas, pct };
     }).sort((a, b) => (b.pct == null ? -1 : b.pct) - (a.pct == null ? -1 : a.pct) || b.horas - a.horas);
@@ -493,11 +515,18 @@ const Drawer = {
     const T = Graficos.T();
     const campo = (t, v) => v ? '<div class="campo"><span>' + t + '</span><b>' + esc(v) + '</b></div>' : '';
     const hh = regs.reduce((s, r) => s + r.horas, 0);
-    const editar = o && puede('ot.crear') ? '<div class="dr-acc"><button class="btn sm" id="drEditar">' + ICON.editar + 'Editar</button>' + (o.abierta && !o.sinId ? '<button class="btn sm" id="drReasignar">' + ICON.flecha + 'Reasignar</button>' : '') + '</div>' : '';
+    const btns = [];
+    if (o && puede('ot.crear')) btns.push('<button class="btn sm" id="drEditar">' + ICON.editar + 'Editar</button>');
+    if (o && puede('ot.crear') && o.abierta && !o.sinId) btns.push('<button class="btn sm" id="drReasignar">' + ICON.flecha + 'Reasignar</button>');
+    if (o && puede('ot.cerrar') && o.abierta && !o.sinId) btns.push('<button class="btn sm' + (o.pendienteCierre ? ' pri' : '') + '" id="drCerrar">' + ICON.ok + 'Cerrar OT</button>');
+    if (o && !o.sinId && puede('ot.crear', 'ot.cerrar', 'informe.generar')) btns.push('<button class="btn sm" id="drOrden">' + ICON.doc + 'Orden para operarios</button>');
+    if (o && !o.sinId && puede('informe.generar')) btns.push('<button class="btn sm" id="drInfOT">' + ICON.doc + 'Informe de la OT</button>');
+    const editar = btns.length ? '<div class="dr-acc">' + btns.join('') + '</div>' : '';
     let html = editar + '<header class="dr-h"><span class="dr-grupo" style="--c:' + Graficos.colorGrupo(o ? o.grupo : 'Otros', T) + '">' + esc(o ? (Datos.GRUPO_CORTO[o.grupo] || o.grupo) : 'Sin maestro') + '</span>' +
       '<h2 class="num">' + esc(o && o.sinId ? 'Pre-OT (sin código)' : id) + '</h2>' +
-      (o ? '<p>' + esc(o.desc) + '</p><div class="dr-chips">' + chipEstado(o.estado) + chipCrit(o.criticidad) + chip(o.tipo || '–', Graficos.colorTipo(o.tipo, T)) + '</div>' : '<p class="txt-mal">Esta OT tiene registros pero no figura en la hoja «O.T. Taller de YB».</p>') + '</header>';
+      (o ? '<p>' + esc(o.desc) + '</p><div class="dr-chips">' + chipEstado(o.estado) + chipCierre(o) + chipCrit(o.criticidad) + chip(o.tipo || '–', Graficos.colorTipo(o.tipo, T)) + '</div>' : '<p class="txt-mal">Esta OT tiene registros pero no figura en la hoja «O.T. Taller de YB».</p>') + '</header>';
     if (o) {
+      if (o.finTrabajo) html += '<p class="pz-listo">«Trabajo Finalizado» el ' + fmtFC(o.finTrabajo) + ' ' + fmtHora(o.finTrabajo.getHours() * 60 + o.finTrabajo.getMinutes()) + (o.finPor ? ' por ' + esc(o.finPor) : '') + (o.abierta ? ': falta que el encargado cierre la OT.' : '.') + '</p>';
       html += '<div class="campos">' + campo('Fecha programada', fmtFC(o.fecha)) + campo('Sector', o.sector) + campo('Máquina/Equipo', o.equipo) + campo('Pieza', o.pieza) +
         campo('Operario', o.operario) + campo('Puesto', o.puesto) + campo('Equipo de trabajo', o.equipoTrabajo !== 'Ninguno' ? o.equipoTrabajo : '') + campo('Lugar', o.lugar) + campo('OT mant. asociada', o.otMant) + campo('Fecha requerida', o.fechaReq ? fmtFC(o.fechaReq) : '') + '</div>';
       if (o.horasEst != null) {
@@ -505,21 +534,32 @@ const Drawer = {
         html += '<div class="est"><div class="est-h"><span>Estimado vs real</span><b class="num">' + fmt1(o.hh) + ' / ' + fmt1(o.horasEst) + ' h</b></div><div class="est-barra"><i class="' + (pct > 1 ? 'mal' : pct > 0.85 ? 'warn' : '') + '" style="width:' + Math.min(100, pct * 100).toFixed(0) + '%"></i></div><small class="muted">' + (pct > 1 ? 'Excedido en ' + fmt1(o.hh - o.horasEst) + ' h (' + fmtPct(pct - 1) + ')' : 'Consumido ' + fmtPct(pct)) + '</small></div>';
       }
     }
+    if (o && o.pasos && o.pasos.length) {
+      const nT = o.pasos.filter(x => x.estado === 'Terminado').length;
+      html += '<h4>Pasos <small class="muted">' + nT + ' de ' + o.pasos.length + ' terminados</small></h4>' + (nT === o.pasos.length && o.abierta ? '<p class="pz-listo">Todos los pasos están terminados: la OT queda lista para que el encargado la cierre.</p>' : '') + PasosUI.panel(o, '', Sesion.p ? Sesion.p.operario : '');
+    }
     html += '<div class="dr-res"><div><b class="num">' + fmt1(hh) + '</b><span>horas-hombre</span></div><div><b class="num">' + regs.length + '</b><span>tramos</span></div><div><b class="num">' +
       (regs.length ? Math.max(1, Math.round(((regs[regs.length - 1].fecha || 0) - (regs[0].fecha || 0)) / DIA) + 1) : 0) + '</b><span>días con avance</span></div></div>';
     if (regs.length && puede('ver.registros')) {
       html += '<h4>Avance diario</h4><ol class="timeline">' + regs.map((r, i) => '<li style="--i:' + i + '"><i style="background:' + (T.motivo[r.tipoMotivo] || T.motivo.Otro) + '"></i><div><div class="tl-h"><b>' + fmtFC(r.fecha) + '</b><span class="num">' + fmtHora(r.ini) + '–' + fmtHora(r.fin) + ' · ' + fmt1(r.horas) + ' h</span></div>' +
-        '<p>' + esc(r.avance || '–') + '</p><small>' + esc([r.operario, r.maquina, r.lugar].filter(Boolean).join(' · ')) + (r.asignado && r.operario && r.asignado !== r.operario ? ' · <b>asignado a ' + esc(r.asignado) + '</b>' : '') + ' · <em>' + esc(r.motivo) + '</em></small></div></li>').join('') + '</ol>';
+        '<p>' + (r.tarea ? '<b class="tl-paso">' + esc(r.tarea) + '</b> ' : '') + esc(r.avance || '–') + '</p><small>' + esc([r.operario, r.maquina, r.lugar].filter(Boolean).join(' · ')) + (r.asignado && r.operario && r.asignado !== r.operario ? ' · <b>asignado a ' + esc(r.asignado) + '</b>' : '') + ' · <em>' + esc(r.motivo) + '</em></small></div></li>').join('') + '</ol>';
     }
     if (cierres.length && puede('ver.registros')) {
       html += '<h4>Cierre</h4>' + cierres.map(k => '<div class="cierre"><p>' + esc(k.desc || '–') + '</p><div class="campos">' + campo('Operario', k.operario) + campo('Materiales', k.material) + campo('Cantidad', k.cant ? String(k.cant) : '') +
         campo('Inicio', k.ini ? fmtFC(k.ini) + ' ' + fmtHora(k.ini.getHours() * 60 + k.ini.getMinutes()) : '') + campo('Fin', k.fin ? fmtFC(k.fin) + ' ' + fmtHora(k.fin.getHours() * 60 + k.fin.getMinutes()) : '') + campo('Tiempo total', fmt1(k.horas) + ' h') + '</div></div>').join('');
     }
+    if (o && o.materiales && o.materiales.length) html += '<h4>Materiales consumidos</h4><ul class="mat-ver">' + o.materiales.map(m => '<li><span>' + esc(m.material) + '</span><b class="num">' + fmtNum(m.cantidad) + ' ' + esc(m.unidad) + '</b></li>').join('') + '</ul>';
     this.abrir(html);
     const b = $('#drEditar');
     if (b) b.onclick = () => { this.cerrar(); EditorOT.abrir(o); };
     const ra = $('#drReasignar');
     if (ra) ra.onclick = () => { this.cerrar(); EditorOT.abrir(null, { reasignaDe: o }); };
+    const ci = $('#drCerrar');
+    if (ci) ci.onclick = () => { this.cerrar(); VTrabajo.cerrarPend = o.id; if (App.vista === 'trabajo') { VTrabajo.formCierre(o.id); VTrabajo.cerrarPend = null; $('#fCierre').scrollIntoView({ behavior: 'smooth' }); } else location.hash = '#/trabajo'; };
+    const od = $('#drOrden');
+    if (od) od.onclick = () => DocOT.orden(o);
+    const io = $('#drInfOT');
+    if (io) io.onclick = () => DocOT.informe(o);
   }
 };
 

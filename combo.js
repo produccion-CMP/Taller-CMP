@@ -68,7 +68,7 @@ const Combo = {
         .slice(0, todo ? 200 : 9).map(x => x.o);
       activo = -1;
       lista.innerHTML = visibles.length ? visibles.map((o, i) => '<div class="combo-o" role="option" data-i="' + i + '"><span>' + esc(o.v) + '</span>' + (o.extra ? '<small>' + esc(o.extra) + '</small>' : '') + '</div>').join('')
-        : '<div class="combo-vacio">Sin coincidencias' + (cfg.permitirNuevo && input.value.trim() ? ': se agregará como nuevo' : '') + '</div>';
+        : '<div class="combo-vacio">' + (cfg.vacio && !ops.length ? cfg.vacio() : 'Sin coincidencias' + (cfg.permitirNuevo && input.value.trim() ? ': se agregará como nuevo' : '')) + '</div>';
       lista.classList.add('on');
       input.setAttribute('aria-expanded', 'true');
       $$('.combo-o', lista).forEach(el => el.onmousedown = e => { e.preventDefault(); elegir(visibles[Number(el.dataset.i)]); });
@@ -98,6 +98,9 @@ const Combo = {
       } else if (cfg.permitirNuevo) {
         aviso.className = 'combo-a nuevo';
         aviso.innerHTML = 'Nuevo: «' + esc(this.prolijo(v)) + '» se agregará a la base' + (cfg.textoNuevo ? ' ' + cfg.textoNuevo() : '');
+      } else {
+        aviso.className = 'combo-a warn';
+        aviso.innerHTML = cfg.textoNoPermitido ? cfg.textoNoPermitido() : 'No está en la base validada. Elegí una opción de la lista o pedile al encargado que la agregue.';
       }
     };
     input.addEventListener('input', () => pintar(false));
@@ -119,6 +122,6 @@ const Combo = {
       }
     });
     flecha.onmousedown = e => { e.preventDefault(); if (lista.classList.contains('on')) cerrar(); else { input.focus(); pintar(true); } };
-    return { revisar, exacta, aviso };
+    return { revisar, exacta, aviso, caja };
   }
 };
