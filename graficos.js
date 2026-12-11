@@ -24,7 +24,7 @@ const Graficos = (() => {
     }
   };
 
-  const COLOR_GRUPO = { 'Mantenimiento Industrial': 0, 'Mantenimiento Vehicular': 1, 'Otros': 4 };
+  const COLOR_GRUPO = { 'Mantenimiento Industrial': 0, 'Mantenimiento Vehicular': 1, 'Agro': 4 };
   const COLOR_TIPO = { 'Fabricación': 0, 'Reparación': 1, 'Modificación': 2, 'Mecanizado': 3, 'Mantenimiento': 4 };
 
   const T = () => TEMAS[Tema.oscuro() ? 'dark' : 'light'];

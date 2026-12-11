@@ -109,6 +109,7 @@ function modalLogin(msg) {
       Modal.cerrar();
       history.replaceState(null, '', '#/resumen');
       App.M = null;
+      Jornada.mostrada = false;
       await cargar(false);
       toast('Hola, ' + (r.perfil.nombre || '').split(' ')[0], 'ok', 2500);
     } catch (er) {
@@ -179,21 +180,25 @@ const Reloj = {
     const f = ahora.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
     $('#relojFecha').textContent = f.charAt(0).toUpperCase() + f.slice(1);
     const min = ahora.getHours() * 60 + ahora.getMinutes() + ahora.getSeconds() / 60;
-    const real = this.inicioHoy();
+    const jo = typeof Jornada !== 'undefined' ? Jornada.hoy() : null;
+    const real = jo ? jo.ini : this.inicioHoy();
     const ini = real != null ? real : this.inicioEstimado();
-    const fin = ini + this.JORNADA;
+    const largo = jo ? ((jo.fin - jo.ini + 1440) % 1440 || 1440) : this.JORNADA;
+    const fin = ini + largo;
     const chip = $('#turnoChip');
     const prog = $('#turnoProg');
     const resta = $('#turnoResta');
     $('#turnoHorario').textContent = fmtHora(ini).padStart(5, '0') + ' – ' + fmtHora(fin % 1440).padStart(5, '0') + (real == null ? ' (estimada)' : '');
+    $('#reloj').title = $('#relojFecha').textContent + ' · jornada ' + $('#turnoHorario').textContent + ' · ' + fmtH(largo / 60) + (Jornada.aplica() ? ' · tocá para cambiar tu horario' : '');
+    $('#reloj').classList.toggle('editable', Jornada.aplica());
     chip.className = 'turno-chip';
     if (min < ini) {
-      chip.textContent = real == null ? 'Antes de la jornada' : 'Jornada';
+      chip.textContent = 'Por empezar';
       prog.style.width = '0%';
-      resta.textContent = 'empieza en ' + this.dur(ini - min);
+      resta.textContent = 'en ' + this.dur(ini - min);
     } else if (min <= fin) {
-      chip.textContent = real == null ? 'Jornada estimada' : 'Jornada';
-      prog.style.width = ((min - ini) / this.JORNADA * 100).toFixed(1) + '%';
+      chip.textContent = jo ? 'Mi jornada' : real == null ? 'Estimada' : 'Jornada';
+      prog.style.width = ((min - ini) / largo * 100).toFixed(1) + '%';
       prog.className = '';
       resta.textContent = 'faltan ' + this.dur(fin - min);
     } else if (min - fin < 6 * 60 && real != null) {
@@ -201,19 +206,91 @@ const Reloj = {
       chip.classList.add('ext');
       prog.style.width = '100%';
       prog.className = 'ext';
-      resta.textContent = '+' + this.dur(min - fin) + ' sobre las 8 h';
+      resta.textContent = '+' + this.dur(min - fin);
     } else {
-      chip.textContent = 'Fuera de jornada';
+      chip.textContent = 'Fuera de horario';
       chip.classList.add('off');
       prog.style.width = '100%';
       prog.className = 'off';
-      resta.textContent = real == null ? 'sin actividad registrada hoy' : 'jornada de hoy terminada';
+      resta.textContent = real == null ? 'sin actividad' : 'terminada';
     }
   },
   iniciar() {
     this.tic();
     clearInterval(this.t);
     this.t = setInterval(() => this.tic(), 1000);
+  }
+};
+
+const Jornada = {
+  clave() { return 'tcmp-jornada-' + (Sesion.p ? Sesion.p.usuario : ''); },
+  aplica() { return !!(Sesion.p && Sesion.p.operario && puede('avance.propio', 'avance.todos')); },
+  hoy() {
+    if (!this.aplica()) return null;
+    const iso = isoDia(hoy0());
+    const l = almacen.get(this.clave(), null);
+    if (l && l.fecha === iso && !l.consulta && l.ini) return { ini: Datos.parseHora(l.ini), fin: Datos.parseHora(l.fin), local: true };
+    const j = App.M && App.M.jornadas.get(hoy0().getTime() + '|' + Sesion.p.operario);
+    return j ? { ini: j.ini, fin: j.fin } : null;
+  },
+  decidida() {
+    const l = almacen.get(this.clave(), null);
+    return !!(l && l.fecha === isoDia(hoy0())) || !!this.hoy();
+  },
+  revisar() {
+    if (!this.aplica() || this.mostrada || this.decidida() || $('#modal').classList.contains('on')) return;
+    this.mostrada = true;
+    this.pedir();
+  },
+  sugerida() {
+    const j = this.hoy();
+    if (j) return { ini: j.ini, fin: j.fin % 1440 };
+    const ahora = new Date();
+    const m = ahora.getHours() * 60 + ahora.getMinutes();
+    const est = Reloj.inicioEstimado();
+    const ini = Math.abs(m - est) <= 120 ? est : Math.floor(m / 15) * 15;
+    return { ini, fin: (ini + 480) % 1440 };
+  },
+  pedir() {
+    const sg = this.sugerida();
+    const hm = x => fmtHora(((x % 1440) + 1440) % 1440).padStart(5, '0');
+    const yaTiene = !!this.hoy();
+    const p = Modal.abrir('<div class="jor"><div class="jor-ico">' + ICON.reloj + '</div><h2>' + (yaTiene ? 'Tu jornada de hoy' : '¡Buen día, ' + esc((Sesion.p.nombre || Sesion.p.usuario).split(' ')[0]) + '!') + '</h2>' +
+      '<p class="muted">Indicá el horario de hoy. Se usa para el reloj, para completar más rápido los registros y para medir bien las esperas.</p>' +
+      '<form id="fJor" class="form" novalidate><div class="campo-f ancho"><span>Horario de la jornada</span><div class="horas"><input type="time" id="jIni" value="' + hm(sg.ini) + '" required><span>→</span><input type="time" id="jFin" value="' + hm(sg.fin) + '" required><b class="num" id="jDur"></b></div>' +
+      '<div class="chips mini" id="jAtajos">' + [8, 9, 10, 12].map(h => '<button type="button" data-h="' + h + '">' + h + ' h</button>').join('') + '</div></div>' +
+      '<div class="acciones ancho"><button type="button" class="btn ghost" id="jCons" title="Entrar sin cargar el horario">' + ICON.ojo + 'Consulta</button><button class="btn pri grande" id="jOk">' + ICON.ok + '<span>' + (yaTiene ? 'Guardar' : 'Empezar jornada') + '</span></button></div></form></div>', 'jor-modal');
+    const mins = id => Datos.parseHora($(id, p).value);
+    const dur = () => { const a = mins('#jIni'); const z = mins('#jFin'); $('#jDur', p).textContent = a != null && z != null ? fmtH(((z - a + 1440) % 1440) / 60) : ''; };
+    $('#jIni', p).oninput = dur;
+    $('#jFin', p).oninput = dur;
+    dur();
+    $$('#jAtajos button', p).forEach(b => b.onclick = () => { const a = mins('#jIni'); if (a != null) { $('#jFin', p).value = hm(a + Number(b.dataset.h) * 60); dur(); } });
+    $('#jCons', p).onclick = () => {
+      if (!yaTiene) almacen.set(this.clave(), { fecha: isoDia(hoy0()), consulta: true });
+      Modal.cerrar();
+      Reloj.tic();
+    };
+    $('#fJor', p).onsubmit = async e => {
+      e.preventDefault();
+      const a = mins('#jIni');
+      const z = mins('#jFin');
+      const d = (z - a + 1440) % 1440;
+      if (a == null || z == null || d < 30 || d > 960) { toast('La jornada debe durar entre 30 min y 16 h', 'warn'); return; }
+      const datos = { fecha: isoDia(hoy0()), inicio: $('#jIni', p).value, fin: $('#jFin', p).value };
+      almacen.set(this.clave(), { fecha: datos.fecha, ini: datos.inicio, fin: datos.fin });
+      Modal.cerrar();
+      Reloj.tic();
+      if (App.vista === 'trabajo' && $('#fAvance')) VTrabajo.formAvance();
+      try {
+        await api('jornadaGuardar', datos);
+        toast('Jornada ' + datos.inicio + ' → ' + datos.fin + ' guardada', 'ok', 2500);
+      } catch (er) {
+        if (er.auth === false) return salir(er.message);
+        Cola.agregar('jornadaGuardar', datos, 'Jornada ' + datos.inicio + '–' + datos.fin);
+        toast('Sin conexión: la jornada se envía al volver la señal', 'warn', 4000);
+      }
+    };
   }
 };
 
@@ -263,6 +340,7 @@ function aplicarDatos(crudo, o) {
   $('#actualizado').title = 'Datos leídos de la planilla el ' + fmtF(g) + ' ' + fmtHora(g.getHours() * 60 + g.getMinutes()) + '. Se actualizan solos cuando hay cambios.';
   $('#actualizado').classList.toggle('vivo', !o.previo && !App.offline);
   Reloj.tic();
+  setTimeout(() => Jornada.revisar(), 400);
   const nq = App.M.calidad.length;
   $('#btnCalidad').classList.toggle('alerta', nq > 0);
   $('#btnCalidad').dataset.n = nq || '';
@@ -426,6 +504,7 @@ document.addEventListener('DOMContentLoaded', () => {
   Sesion.cargar();
   history.replaceState(null, '', '#/resumen');
   Reloj.iniciar();
+  $('#reloj').onclick = () => { if (Jornada.aplica()) Jornada.pedir(); };
   cargar(false);
   Vivo.iniciar();
 });

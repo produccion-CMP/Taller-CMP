@@ -13,10 +13,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=9">
+  <link rel="stylesheet" href="app.css?v=10">
   <script>try{var t=JSON.parse(localStorage.getItem('tcmp-tema'));if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
-  <script src="config.js?v=9"></script>
+  <script src="config.js?v=10"></script>
 </head>
 <body>
   <div id="hud-bg" aria-hidden="true"></div>
@@ -39,19 +39,20 @@
   <header class="top">
     <a class="brand" href="#/resumen">
       <span class="logo-tile"><img src="logo-cmp.png" alt=""></span>
-      <div>Taller CMP<small>Órdenes de trabajo · Planta CEVIL / YB</small></div>
+      <div class="brand-t">Taller CMP<small>Órdenes de trabajo · Planta CEVIL / YB</small></div>
     </a>
     <nav class="nav" id="nav"></nav>
     <div class="top-right">
  <button class="btn ghost sm cola-b" id="btnCola" hidden></button>
       <div class="reloj" id="reloj" aria-label="Hora y jornada">
-        <div class="reloj-izq"><div class="reloj-hora num" id="relojHora">--:--</div><span class="actualizado" id="actualizado" title="Momento en que el servidor leyó la planilla"></span></div>
+        <div class="reloj-hora num" id="relojHora">--:--</div>
         <div class="reloj-info">
           <div class="reloj-fecha" id="relojFecha"></div>
-          <div class="reloj-turno"><span class="turno-chip" id="turnoChip">Jornada</span><span class="turno-horario num" id="turnoHorario"></span></div>
-          <div class="turno-prog" title="Avance de la jornada (8 h)"><span id="turnoProg"></span></div>
-          <div class="turno-resta" id="turnoResta"></div>
+          <div class="reloj-turno"><span class="turno-chip" id="turnoChip">Jornada</span><span class="turno-horario num" id="turnoHorario"></span><span class="turno-resta" id="turnoResta"></span></div>
+          <div class="turno-prog"><span id="turnoProg"></span></div>
+          <span class="actualizado" id="actualizado" title="Momento en que el servidor leyó la planilla"></span>
         </div>
+      </div>
       </div>
       <button class="btn ghost icon" id="btnCalidad" hidden title="Calidad de datos" aria-label="Calidad de datos"></button>
       <button class="btn ghost icon" id="btnRefrescar" title="Actualizar datos" aria-label="Actualizar datos"></button>
@@ -73,20 +74,20 @@
   <div id="print-root"></div>
   <div id="offscreen" aria-hidden="true"></div>
 
-  <script src="core.js?v=9" defer></script>
-  <script src="datos.js?v=9" defer></script>
-  <script src="graficos.js?v=9" defer></script>
-  <script src="visuales.js?v=9" defer></script>
-  <script src="vistas.js?v=9" defer></script>
-  <script src="informes.js?v=9" defer></script>
-  <script src="cola.js?v=9" defer></script>
-  <script src="pasos.js?v=9" defer></script>
-  <script src="cronometro.js?v=9" defer></script>
-  <script src="trabajo.js?v=9" defer></script>
-  <script src="combo.js?v=9" defer></script>
-  <script src="ordenes.js?v=9" defer></script>
-  <script src="docot.js?v=9" defer></script>
-  <script src="admin.js?v=9" defer></script>
-  <script src="app.js?v=9" defer></script>
+  <script src="core.js?v=10" defer></script>
+  <script src="datos.js?v=10" defer></script>
+  <script src="graficos.js?v=10" defer></script>
+  <script src="visuales.js?v=10" defer></script>
+  <script src="vistas.js?v=10" defer></script>
+  <script src="informes.js?v=10" defer></script>
+  <script src="cola.js?v=10" defer></script>
+  <script src="pasos.js?v=10" defer></script>
+  <script src="cronometro.js?v=10" defer></script>
+  <script src="trabajo.js?v=10" defer></script>
+  <script src="combo.js?v=10" defer></script>
+  <script src="ordenes.js?v=10" defer></script>
+  <script src="docot.js?v=10" defer></script>
+  <script src="admin.js?v=10" defer></script>
+  <script src="app.js?v=10" defer></script>
 </body>
 </html>

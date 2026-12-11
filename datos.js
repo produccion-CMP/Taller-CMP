@@ -1,9 +1,9 @@
 'use strict';
 
 const Datos = (() => {
-  const GRUPOS = ['Mantenimiento Industrial', 'Mantenimiento Vehicular', 'Otros'];
-  const GRUPO_CORTO = { 'Mantenimiento Industrial': 'Industrial', 'Mantenimiento Vehicular': 'Vehicular', 'Otros': 'Otros' };
-  const PREFIJO_GRUPO = { OTTI: 'Mantenimiento Industrial', OTTR: 'Mantenimiento Vehicular', OTTO: 'Otros' };
+  const GRUPOS = ['Mantenimiento Industrial', 'Mantenimiento Vehicular', 'Agro'];
+  const GRUPO_CORTO = { 'Mantenimiento Industrial': 'Industrial', 'Mantenimiento Vehicular': 'Vehicular', 'Agro': 'Agro' };
+  const PREFIJO_GRUPO = { OTTI: 'Mantenimiento Industrial', OTTR: 'Mantenimiento Vehicular', OTTO: 'Agro' };
   const SUFIJO_TIPO = { M: 'Mecanizado', F: 'Fabricación', R: 'Reparación', C: 'Modificación' };
   const ESTADOS = ['Entregado', 'En curso', 'Pendiente', 'No entregado'];
   const CRITICIDADES = ['Alta', 'Media', 'Baja'];
@@ -16,7 +16,7 @@ const Datos = (() => {
     if (/^sininsumo|^sinrepuesto|^averia|^mantenimiento/.test(k)) return 'Tramo es pérdida';
     return 'Pérdida hasta retomar';
   }
-  const esParada = r => r.tipoMotivo !== 'Finalización' && r.computo !== 'Fin de jornada';
+  const esParada = r => !!r.motivo && r.tipoMotivo !== 'Finalización' && r.computo !== 'Fin de jornada' && r.computo !== 'Sin pérdida';
 
   const clave = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const limpio = s => String(s == null ? '' : s).replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -26,7 +26,7 @@ const Datos = (() => {
     tipo: { mantenimietno: 'Mantenimiento', mantenimiento: 'Mantenimiento', fabricacion: 'Fabricación', reparacion: 'Reparación', modificaciones: 'Modificación', modificacion: 'Modificación', mecanizado: 'Mecanizado' },
     lugar: { tallecevil: 'Taller Cevil', tallercevil: 'Taller Cevil', talleryb: 'Taller YB', tallercevilyb: 'Taller Cevil / YB' },
     motivo: { pasotermiando: 'Paso terminado', pasoterminado: 'Paso terminado' },
-    grupo: { mantenimientoindustrial: 'Mantenimiento Industrial', mantenimientovehicular: 'Mantenimiento Vehicular', otros: 'Otros' },
+    grupo: { mantenimientoindustrial: 'Mantenimiento Industrial', mantenimientovehicular: 'Mantenimiento Vehicular', agro: 'Agro', otros: 'Agro' },
     estado: { entregado: 'Entregado', encurso: 'En curso', pendiente: 'Pendiente', noentregado: 'No entregado' },
     criticidad: { alta: 'Alta', media: 'Media', baja: 'Baja' },
     pieza: { ejetrasmicion: 'Eje transmisión', poleatrasmicion: 'Polea transmisión' }
@@ -96,7 +96,7 @@ const Datos = (() => {
     const g = corregir('grupo', solicitante);
     if (GRUPOS.includes(g)) return g;
     const p = PREFIJO_GRUPO[(id || '').slice(0, 4)];
-    return p || (g || 'Otros');
+    return p || (g || 'Agro');
   }
 
   function tipoDeSufijo(id) {
@@ -199,6 +199,7 @@ const Datos = (() => {
           criticidad: o ? o.criticidad : '', estado: o ? o.estado : '',
           paso: ((limpio(val(f, c.paso)).match(/^P\d+/i) || [''])[0]).toUpperCase()
         };
+        r.externo = clave(r.operario) === 'tercero';
         r.perdida = r.computo === 'Tramo es pérdida';
         r.efectivas = r.perdida ? 0 : horas;
         registros.push(r);
@@ -249,6 +250,14 @@ const Datos = (() => {
       if (!o) return;
       const t = new Date(r.fecha.getTime() + ((r.fin != null ? r.fin : r.ini || 0) * 60000));
       if (!o.finTrabajo || t > o.finTrabajo) { o.finTrabajo = t; o.finPor = r.operario; }
+    });
+    const jornadas = new Map();
+    (H['Jornadas'] || []).slice(1).forEach(f => {
+      const fe = parseFecha(val(f, 0));
+      const op = limpio(f[1]);
+      const a = parseHora(val(f, 2));
+      const z = parseHora(val(f, 3));
+      if (fe && op && a != null && z != null) jornadas.set(fe.getTime() + '|' + op, { ini: a, fin: z < a ? z + 1440 : z });
     });
     const materialesOT = [];
     const tMat = H['Materiales OT'] || [];
@@ -326,7 +335,7 @@ const Datos = (() => {
 
     return {
       ots, registros, cierres, competencias, calidad, pasos,
-      materialesOT,
+      materialesOT, jornadas,
       materiales: (crudo.materiales || []).filter(x => !/^(ninguno|varios)$/.test(clave(x[0]))).map(x => ({ material: x[0], unidad: x[1] || 'u' })).sort((a, b) => a.material.localeCompare(b.material, 'es')),
       unidades: crudo.unidades || ['u'],
       version: crudo.version || '',
@@ -375,9 +384,10 @@ const Datos = (() => {
     return M.ots.filter(o => pasaDims(o, F, ['sector', 'operario', 'tipo', 'criticidad', 'estado', 'lugar']) && enRango(o.fecha, rango));
   }
 
-  function filtrarRegistros(M, F, rango) {
-    return M.registros.filter(r => pasaDims(r, F, ['sector', 'operario', 'tipo', 'criticidad', 'estado', 'lugar']) && enRango(r.fecha, rango));
+  function filtrarRegistros(M, F, rango, conExternos) {
+    return M.registros.filter(r => (conExternos || !r.externo) && pasaDims(r, F, ['sector', 'operario', 'tipo', 'criticidad', 'estado', 'lugar']) && enRango(r.fecha, rango));
   }
+  const esTercero = nombre => clave(nombre) === 'tercero';
 
   function filtrarCierres(M, F, rango, otsVisibles) {
     const ids = new Set(otsVisibles.map(o => o.id));
@@ -485,8 +495,8 @@ const Datos = (() => {
     return links;
   }
 
-  function perdidasIncidencia(regs, todos) {
-    const base = (todos || regs).filter(r => r.fecha && r.ini != null && r.fin != null && r.operario);
+  function perdidasIncidencia(regs, todos, jornadas) {
+    const base = (todos || regs).filter(r => r.fecha && r.ini != null && r.fin != null && r.operario && !r.externo);
     const finM = r => r.fin < r.ini ? r.fin + 1440 : r.fin;
     const porOp = new Map();
     base.forEach(r => { (porOp.get(r.operario) || porOp.set(r.operario, []).get(r.operario)).push(r); });
@@ -497,13 +507,20 @@ const Datos = (() => {
       l.forEach(r => { const k = r.fecha.getTime(); const w = v.get(k) || [r.ini, finM(r)]; w[0] = Math.min(w[0], r.ini); w[1] = Math.max(w[1], finM(r)); v.set(k, w); });
       ventanas.set(op, v);
     });
+    if (jornadas) jornadas.forEach((j, k) => {
+      const [t, op] = k.split('|');
+      if (!ventanas.has(op)) ventanas.set(op, new Map());
+      const v = ventanas.get(op);
+      const w = v.get(Number(t));
+      v.set(Number(t), w ? [Math.min(w[0], j.ini), Math.max(w[1], j.fin)] : [j.ini, j.fin]);
+    });
     const finOT = new Map();
     base.forEach(r => { if (r.tipoMotivo === 'Finalización') { const t = r.fecha.getTime() + finM(r) * 60000; if (!finOT.has(r.ot) || t < finOT.get(r.ot)) finOT.set(r.ot, t); } });
     const out = new Map();
     const eventos = [];
     const DIA = 86400000;
     regs.forEach(r => {
-      if (!r.fecha || r.ini == null || r.fin == null || !r.operario) return;
+      if (!r.fecha || r.ini == null || r.fin == null || !r.operario || r.externo) return;
       const x = out.get(r.operario) || { horas: 0, tramo: 0, espera: 0, medidas: 0, sinReanudar: 0 };
       out.set(r.operario, x);
       if (r.computo === 'Tramo es pérdida') {
@@ -546,8 +563,11 @@ const Datos = (() => {
   function candidatos(M, maquina) {
     const C = M.competencias;
     const mq = !maquina || clave(maquina) === 'ninguna' ? C.ninguna : maquina;
-    return C.operarios.filter(o => clave(o.nombre) !== 'tercero').map(o => ({ nombre: o.nombre, nivel: o.niveles[mq] || 0 }))
-      .filter(o => o.nivel > 0 || (mq === C.ninguna && !C.operarios.some(z => (z.niveles[mq] || 0) > 0))).sort((a, b) => b.nivel - a.nivel || a.nombre.localeCompare(b.nombre, 'es'));
+    const lista = C.operarios.filter(o => !esTercero(o.nombre)).map(o => ({ nombre: o.nombre, nivel: o.niveles[mq] || 0 }))
+      .filter(o => o.nivel > 0 || (mq === C.ninguna && !C.operarios.some(z => !esTercero(z.nombre) && (z.niveles[mq] || 0) > 0))).sort((a, b) => b.nivel - a.nivel || a.nombre.localeCompare(b.nombre, 'es'));
+    const ter = C.operarios.find(o => esTercero(o.nombre)) || ((M.form.operarios || []).find(esTercero) ? { nombre: M.form.operarios.find(esTercero) } : null);
+    if (ter) lista.push({ nombre: ter.nombre, nivel: 0, externo: true });
+    return lista;
   }
 
   function etapaPendiente(o) {
@@ -569,7 +589,7 @@ const Datos = (() => {
   }
 
   return {
-    candidatos, etapaPendiente, avisoPaso, pasoSugerido, ESTADOS_PASO, COMPUTOS, esParada,
+    candidatos, esTercero, etapaPendiente, avisoPaso, pasoSugerido, ESTADOS_PASO, COMPUTOS, esParada,
     diasEntrega, cuartiles, reasignaciones, perdidasIncidencia,
     GRUPOS, GRUPO_CORTO, ESTADOS, CRITICIDADES, clave, limpio,
     parseFecha, parseHora, parseDuracion, normalizar,

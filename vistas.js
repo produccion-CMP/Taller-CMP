@@ -132,13 +132,10 @@ const VResumen = {
   montar() {
     $('#app').innerHTML =
       '<div class="kpis" id="kpis"></div>' +
-      '<div class="grid g-anillo">' +
-        tarjeta(1, 'hud', 'Cumplimiento', 'OT entregadas sobre OT programadas en el período', '<div class="anillo-wrap" id="anillo"></div>') +
-        tarjeta(2, 'span2', 'Tendencia de OT', '<span id="tendSub"></span>', lienzo('cTend', 260)) +
-      '</div>' +
+      tarjeta(2, '', 'Tendencia de OT', '<span id="tendSub"></span>', lienzo('cTend', 260)) +
       '<div class="grid g2">' +
         tarjeta(3, '', 'Tipo de trabajo por origen', 'Cantidad de OT · columna D (Solicitante)', lienzo('cTipo', 250)) +
-        tarjeta(4, '', 'OT por solicitante', 'División por sector · % de cada solicitante · clic en un sector para filtrar', lienzo('cSol', 250)) +
+        tarjeta(4, '', 'OT por solicitante', 'División por sector · % de cada solicitante · clic en una barra para filtrar ese solicitante', lienzo('cSol', 250)) +
       '</div>' +
       '<div class="grid g2">' +
         tarjeta(5, '', 'Criticidad y cumplimiento', 'Cantidad, % de OT y % entregado de cada criticidad', donaHTML('cCrit')) +
@@ -161,11 +158,11 @@ const VResumen = {
     const T = Graficos.T();
     const tiles = [
       { t: 'OT del período', v: k.total, f: fmt0, s: k.entregadas + ' entregadas', d: deltaChip(k.total, kp && kp.total, 0, fmt0) },
-      { t: 'Cumplimiento', v: k.cumplimiento, f: fmtPct, s: k.entregadas + ' de ' + k.total, d: deltaChip(k.cumplimiento, kp && kp.cumplimiento, 1, x => fmt0(x * 100) + ' pts'), c: 'acento' },
+      { t: 'Cumplimiento', v: k.cumplimiento, f: fmtPct, s: k.entregadas + ' de ' + k.total + ' OT entregadas', d: deltaChip(k.cumplimiento, kp && kp.cumplimiento, 1, x => fmt0(x * 100) + ' pts'), c: 'acento kpi-cum', ayuda: 'OT entregadas sobre OT programadas en el período. Tocá un estado para filtrar.' },
       { t: 'OT abiertas', v: k.abiertas, f: fmt0, s: k.criticasAbiertas ? '<b class="txt-mal">' + k.criticasAbiertas + ' de criticidad alta</b>' : 'Ninguna de criticidad alta', d: '<span class="delta neutro">estado actual</span>' },
       { t: 'Antigüedad del backlog', v: k.antiguedad, f: x => x == null ? '–' : fmt0(x) + ' d', s: k.antiguedadMax != null ? 'máx. ' + k.antiguedadMax + ' días' : 'Sin OT abiertas', d: '<span class="delta neutro">promedio de días que llevan abiertas, desde su fecha programada</span>', ayuda: 'Toma las OT que todavía no se entregaron (pendientes, en curso y no entregadas) y calcula cuántos días pasaron desde su fecha programada hasta hoy. Muestra el promedio y el máximo. Cuanto más alto, más atrasado está el trabajo pendiente.' },
       { t: 'Horas-hombre', v: k.hh, f: x => fmt0(x) + ' h', s: k.tramos + ' tramos registrados', d: deltaChip(k.hh, kp && kp.hh, 0, x => fmt0(x) + ' h') },
-      { t: 'Paradas por incidencia', v: k.pctIncidencias, f: fmtPct, s: k.incidencias + ' de ' + k.paradas + ' paradas', d: deltaChip(k.pctIncidencias, kp && kp.pctIncidencias, -1, x => fmt0(x * 100) + ' pts'), ayuda: 'Porcentaje de las paradas (sin contar «Trabajo Finalizado» ni «Fin de jornada») que se debieron a una incidencia: avería, interrupción, falta de insumos o repuestos, etc.' }
+      { t: 'Paradas por incidencia', v: k.pctIncidencias, f: fmtPct, s: k.incidencias + ' de ' + k.paradas + ' paradas', d: deltaChip(k.pctIncidencias, kp && kp.pctIncidencias, -1, x => fmt0(x * 100) + ' pts'), ayuda: 'Porcentaje de las paradas (sin contar «Trabajo Finalizado», «Paso terminado» ni «Fin de jornada») que se debieron a una incidencia: avería, interrupción, falta de insumos o repuestos, etc.' }
     ];
     const cont = $('#kpis');
     if (!cont.children.length) {
@@ -181,11 +178,12 @@ const VResumen = {
 
     const ots = Datos.filtrarOTs(M, F, r);
     const porEstado = Datos.ESTADOS.map(e => [e, ots.filter(o => o.estado === e).length]).filter(x => x[1]);
-    $('#anillo').innerHTML = (ots.length ? Graficos.anillo(k.cumplimiento, T, { aria: 'Cumplimiento ' + fmtPct(k.cumplimiento) }) +
-      '<div class="anillo-centro"><b class="num">' + fmtPct(k.cumplimiento) + '</b><span>' + k.entregadas + ' / ' + k.total + ' OT</span></div>' : vacio()) +
-      '<div class="anillo-ley">' + porEstado.map(([e, n]) => '<button class="ley-b" data-estado="' + esc(e) + '">' + chipEstado(e) + '<b class="num">' + n + '</b></button>').join('') + '</div>';
-    Graficos.animarAnillos($('#anillo'));
-    $$('#anillo .ley-b').forEach(b => b.onclick = () => Filtros.alternar('estado', b.dataset.estado));
+    const tc = $('.kpi-cum', cont);
+    if (!$('.kpi-anillo', tc)) tc.insertAdjacentHTML('beforeend', '<div class="kpi-anillo"></div><div class="kpi-est"></div>');
+    $('.kpi-anillo', tc).innerHTML = Graficos.anillo(ots.length ? k.cumplimiento : 0, T, { aria: 'Cumplimiento ' + fmtPct(k.cumplimiento) });
+    Graficos.animarAnillos($('.kpi-anillo', tc));
+    $('.kpi-est', tc).innerHTML = porEstado.map(([e, n]) => '<button class="kpi-eb" data-estado="' + esc(e) + '" title="Filtrar ' + esc(e) + '"><i style="background:' + (T.estado[e] || '#8e8e93') + '"></i>' + esc(e) + ' <b class="num">' + n + '</b></button>').join('');
+    $$('.kpi-eb', tc).forEach(b => b.onclick = () => Filtros.alternar('estado', b.dataset.estado));
 
     const td = Datos.tendencia(M, F, r);
     $('#tendSub').textContent = 'Creadas (fecha programada) vs entregadas (fecha de cierre), por ' + td.escala;
@@ -212,7 +210,7 @@ const VResumen = {
       etiquetaFin: j => fmt0(totSol[j]) + ' OT',
       formatoTip: dp => fmt0(dp.parsed.x) + ' OT · ' + fmtPct(totSol[dp.dataIndex] ? dp.parsed.x / totSol[dp.dataIndex] : 0),
       extraTip: dp => { const sr = seriesSol[dp.datasetIndex]; return sr && sr.otros ? 'Incluye: ' + esc(sr.otros.join(', ')) : ''; },
-      onClick: (fila, serie) => { if (serie && !serie.otros) Filtros.alternar('sector', serie.nombre); }
+      onClick: fila => { const g = grupos.find(x => Datos.GRUPO_CORTO[x] === fila); if (g) Filtros.alternar('grupo', g); }
     });
 
     const crit = Datos.CRITICIDADES.filter(c => ots.some(o => o.criticidad === c));
@@ -233,7 +231,7 @@ const VResumen = {
     const otMap = new Map(M.ots.map(o => [o.id, o]));
     Graficos.render('top', $('#cTop'), 'barrasH', {
       etiquetas: porOT.map(x => x[0]), valores: porOT.map(x => x[1]),
-      colores: porOT.map(x => { const o = otMap.get(x[0]); return Graficos.colorGrupo(o ? o.grupo : 'Otros', T); }),
+      colores: porOT.map(x => { const o = otMap.get(x[0]); return Graficos.colorGrupo(o ? o.grupo : 'Agro', T); }),
       serie: 'Horas-hombre', etiqueta: i => fmt0(porOT[i][1]) + ' h · ' + fmtPct(totH ? porOT[i][1] / totH : 0),
       formatoTip: dp => fmtH(dp.parsed.x),
       extraTip: dp => { const o = otMap.get(porOT[dp.dataIndex][0]); return o ? esc(o.desc) + '<br>' + esc(o.equipo) + ' · ' + esc(o.sector) : 'OT sin registro en el maestro'; },
@@ -287,7 +285,7 @@ const VEquipo = {
       '</div>' +
       tarjeta(2, 'hud', 'Mantenimiento de máquinas-herramienta', 'Horas de uso desde el último mantenimiento contra el límite definido · no depende de los filtros', '<div id="mantGrid" class="mant-grid"></div>') +
       '<div class="grid g2">' +
-        tarjeta(3, '', 'Motivos de parada', 'Sin contar «Trabajo Finalizado» ni «Fin de jornada» · cantidad y % de paradas', lienzo('cMot', 300) + '<div class="ley-motivos" id="leyMot"></div>') +
+        tarjeta(3, '', 'Motivos de parada', 'Sin «Trabajo Finalizado», «Paso terminado» ni «Fin de jornada» · cantidad, % y horas perdidas', lienzo('cMot', 300) + '<div class="ley-motivos" id="leyMot"></div>') +
         tarjeta(4, '', 'Lectura de paradas', '', '<div id="lecturaMot" class="lectura"></div>') +
       '</div>';
   },
@@ -298,8 +296,9 @@ const VEquipo = {
     const T = Graficos.T();
     const ots = Datos.filtrarOTs(M, F, r);
     const regs = Datos.filtrarRegistros(M, F, r);
+    const ext = Datos.filtrarRegistros(M, F, r, true).filter(x => x.externo);
 
-    const ops = Array.from(Datos.sumaPor(ots, 'operario').entries()).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    const ops = Array.from(Datos.sumaPor(ots.filter(o => o.operario && !Datos.esTercero(o.operario)), 'operario').entries()).sort((a, b) => b[1] - a[1]).map(x => x[0]);
     const prom = ops.map(op => { const d = ots.filter(o => o.operario === op).map(Datos.diasEntrega).filter(x => x != null); return d.length ? d.reduce((s, x) => s + x, 0) / d.length : null; });
     const promH = ops.map(op => { const d = ots.filter(o => o.operario === op && !o.abierta && o.hh); return d.length ? d.reduce((s, o) => s + o.hh, 0) / d.length : null; });
     const estados = Datos.ESTADOS.filter(e => ots.some(o => o.estado === e));
@@ -312,7 +311,7 @@ const VEquipo = {
       onClick: op => Filtros.alternar('operario', op)
     });
 
-    const perd = Datos.perdidasIncidencia(regs, M.registros);
+    const perd = Datos.perdidasIncidencia(regs, M.registros, M.jornadas);
     const opsH = Array.from(Datos.sumaPor(regs, 'operario', x => x.horas).entries()).sort((a, b) => b[1] - a[1]).map(x => x[0]);
     const efec = opsH.map(op => regs.filter(x => x.operario === op).reduce((s, x) => s + x.efectivas, 0));
     const ptr = opsH.map(op => (perd.get(op) || { tramo: 0 }).tramo);
@@ -320,10 +319,10 @@ const VEquipo = {
     Graficos.render('oper', $('#cOper'), 'apilado', {
       etiquetas: opsH,
       series: [{ nombre: 'Efectivas', color: T.serie[0], valores: efec }, { nombre: 'Tramos de pérdida', color: T.motivo.Incidencia, valores: ptr }, { nombre: 'Espera hasta retomar', color: T.serie[3], valores: pes }],
-      etiquetaFin: j => fmt0(efec[j]) + ' h' + (ptr[j] + pes[j] >= 0.1 ? ' · ' + fmt1(ptr[j] + pes[j]) + ' h perd.' : ''),
+      etiquetaFin: j => { const t = efec[j] + ptr[j] + pes[j]; return fmt0(t) + ' h' + (ptr[j] + pes[j] >= 0.1 ? ' · ' + fmtPct((ptr[j] + pes[j]) / t) + ' perdido' : ''); },
       etiquetaSeg: (i, j, v) => fmt0(v) + ' h',
       formatoTip: dp => fmtH(dp.parsed.x),
-      extraTip: dp => { const x = perd.get(opsH[dp.dataIndex]); return x ? x.medidas + ' pérdidas medidas' + (x.sinReanudar ? ' · ' + x.sinReanudar + ' cortes sin retomar (no suman)' : '') : 'Sin pérdidas'; },
+      extraTip: dp => { const j = dp.dataIndex; const x = perd.get(opsH[j]); return 'Total ' + fmtH(efec[j] + ptr[j] + pes[j]) + ' = efectivas ' + fmtH(efec[j]) + ' + tramos de pérdida ' + fmtH(ptr[j]) + ' + espera ' + fmtH(pes[j]) + (x ? '<br>' + x.medidas + ' pérdidas medidas' + (x.sinReanudar ? ' · ' + x.sinReanudar + ' cortes sin retomar (no suman)' : '') : ''); },
       onClick: op => Filtros.alternar('operario', op)
     });
     let tm = 0;
@@ -331,21 +330,23 @@ const VEquipo = {
     let ht = 0;
     let he = 0;
     perd.forEach(x => { tm += x.medidas; ts += x.sinReanudar; ht += x.tramo; he += x.espera; });
-    $('#notaPerd').innerHTML = (tm + ts) ? '<b>Tramos de pérdida</b> (' + fmt1(ht) + ' h): horas de tramos con motivos que ya son tiempo perdido (sin insumos, sin repuesto, avería, mantenimiento). <b>Espera hasta retomar</b> (' + fmt1(he) + ' h): desde que la OT se corta por otro motivo hasta que el mismo operario la retoma, contando solo su horario de trabajo de cada día; tras «Fin de jornada» cuenta solo si al día siguiente empezó con otra OT. ' + (ts ? ts + ' cortes no se retomaron y no suman. ' : '') + 'Se configura por motivo en Admin › Catálogos.' : 'Sin pérdidas en el período.';
+    const notaExt = ext.length ? ' <b>Tercero</b> (trabajo externo): ' + ext.length + ' tramos, ' + fmt1(ext.reduce((a, x) => a + x.horas, 0)) + ' h, no se cuentan en las métricas del taller.' : '';
+    $('#notaPerd').innerHTML = ((tm + ts) ? '<b>Tramos de pérdida</b> (' + fmt1(ht) + ' h): horas de tramos con motivos que ya son tiempo perdido (sin insumos, sin repuesto, avería, mantenimiento). <b>Espera hasta retomar</b> (' + fmt1(he) + ' h): desde que la OT se corta por otro motivo hasta que el mismo operario la retoma, contando solo su horario de trabajo de cada día; tras «Fin de jornada» cuenta solo si al día siguiente empezó con otra OT. ' + (ts ? ts + ' cortes no se retomaron y no suman. ' : '') + 'Se configura por motivo en Admin › Catálogos.' : 'Sin pérdidas en el período.') + notaExt;
 
     this.mantenimiento();
 
     const paradas = regs.filter(Datos.esParada);
     const mot = Array.from(Datos.sumaPor(paradas, 'motivo').entries()).sort((a, b) => b[1] - a[1]);
     const tipoDe = new Map(paradas.map(x => [x.motivo, x.tipoMotivo]));
+    const hPorMot = (perd.eventos || []).reduce((m, e) => m.set(e.motivo, (m.get(e.motivo) || 0) + e.horas), new Map());
     const n = paradas.length;
     let acum = 0;
     const acumulado = mot.map(x => (acum += x[1]) / (n || 1));
     Graficos.render('mot', $('#cMot'), 'barrasH', {
       etiquetas: mot.map(x => x[0]), valores: mot.map(x => x[1]), colores: mot.map(x => T.motivo[tipoDe.get(x[0])] || T.motivo.Otro),
-      serie: 'Paradas', etiqueta: i => fmt0(mot[i][1]) + ' · ' + fmtPct(n ? mot[i][1] / n : 0),
+      serie: 'Paradas', etiqueta: i => fmt0(mot[i][1]) + ' · ' + fmtPct(n ? mot[i][1] / n : 0) + (hPorMot.get(mot[i][0]) >= 0.05 ? ' · ' + fmt1(hPorMot.get(mot[i][0])) + ' h' : ''),
       formatoTip: dp => fmt0(dp.parsed.x) + ' paradas',
-      extraTip: dp => 'Tipo: ' + esc(tipoDe.get(mot[dp.dataIndex][0]) || '–') + '<br>Acumulado: ' + fmtPct(acumulado[dp.dataIndex])
+      extraTip: dp => 'Tipo: ' + esc(tipoDe.get(mot[dp.dataIndex][0]) || '–') + '<br>Tiempo perdido: ' + fmtH(hPorMot.get(mot[dp.dataIndex][0]) || 0) + '<br>Acumulado: ' + fmtPct(acumulado[dp.dataIndex])
     });
     const tiposMot = Array.from(new Set(mot.map(x => tipoDe.get(x[0])))).filter(Boolean);
     $('#leyMot').innerHTML = tiposMot.map(tp => chip(tp, T.motivo[tp] || T.motivo.Otro)).join('');
@@ -357,7 +358,7 @@ const VEquipo = {
       '<div class="lect-num"><b class="num">' + fmtPct(inc.length / n) + '</b><span>de las paradas fueron por una <b>incidencia</b> (' + inc.length + ' de ' + n + ')</span></div>' +
       (porMotInc.length ? '<p>Principal: <b>' + esc(porMotInc[0][0]) + '</b> con ' + porMotInc[0][1] + ' paradas (' + fmtPct(porMotInc[0][1] / inc.length) + ' de las incidencias).</p>' : '') +
       (porOpInc.length ? '<p>Operario más afectado: <b>' + esc(porOpInc[0][0]) + '</b> (' + porOpInc[0][1] + ' paradas).</p>' : '') +
-      (fin ? '<p class="faint">No cuentan como parada: ' + regs.filter(x => x.tipoMotivo === 'Finalización').length + ' «Trabajo Finalizado» y ' + regs.filter(x => x.computo === 'Fin de jornada').length + ' «Fin de jornada».</p>' : '') +
+      (() => { const no = Array.from(Datos.sumaPor(regs.filter(x => x.motivo && !Datos.esParada(x)), 'motivo').entries()); return no.length ? '<p class="faint">No cuentan como parada: ' + no.map(x => fmt0(x[1]) + ' «' + esc(x[0]) + '»').join(', ') + '.</p>' : ''; })() +
       (() => { const ev = (perd.eventos || []); const pm = Array.from(ev.reduce((m, e) => m.set(e.motivo, (m.get(e.motivo) || 0) + e.horas), new Map()).entries()).sort((a, b) => b[1] - a[1]); return pm.length ? '<p>Tiempo perdido por motivo: ' + pm.slice(0, 4).map(x => '<b>' + esc(x[0]) + '</b> ' + fmt1(x[1]) + ' h').join(' · ') + '.</p>' : ''; })()
     ) : vacio();
   },
@@ -522,7 +523,7 @@ const Drawer = {
     if (o && !o.sinId && puede('ot.crear', 'ot.cerrar', 'informe.generar')) btns.push('<button class="btn sm" id="drOrden">' + ICON.doc + 'Orden para operarios</button>');
     if (o && !o.sinId && puede('informe.generar')) btns.push('<button class="btn sm" id="drInfOT">' + ICON.doc + 'Informe de la OT</button>');
     const editar = btns.length ? '<div class="dr-acc">' + btns.join('') + '</div>' : '';
-    let html = editar + '<header class="dr-h"><span class="dr-grupo" style="--c:' + Graficos.colorGrupo(o ? o.grupo : 'Otros', T) + '">' + esc(o ? (Datos.GRUPO_CORTO[o.grupo] || o.grupo) : 'Sin maestro') + '</span>' +
+    let html = editar + '<header class="dr-h"><span class="dr-grupo" style="--c:' + Graficos.colorGrupo(o ? o.grupo : 'Agro', T) + '">' + esc(o ? (Datos.GRUPO_CORTO[o.grupo] || o.grupo) : 'Sin maestro') + '</span>' +
       '<h2 class="num">' + esc(o && o.sinId ? 'Pre-OT (sin código)' : id) + '</h2>' +
       (o ? '<p>' + esc(o.desc) + '</p><div class="dr-chips">' + chipEstado(o.estado) + chipCierre(o) + chipCrit(o.criticidad) + chip(o.tipo || '–', Graficos.colorTipo(o.tipo, T)) + '</div>' : '<p class="txt-mal">Esta OT tiene registros pero no figura en la hoja «O.T. Taller de YB».</p>') + '</header>';
     if (o) {

@@ -1,7 +1,7 @@
 'use strict';
 
 const CAMPOS_CODIGO = [['fecha', 'fecha programada'], ['solicitante', 'solicitante'], ['tipo', 'tipo de trabajo'], ['lugar', 'lugar de trabajo']];
-const LETRA_SOL = { 'Mantenimiento Industrial': 'I', 'Mantenimiento Vehicular': 'R', 'Otros': 'O' };
+const LETRA_SOL = { 'Mantenimiento Industrial': 'I', 'Mantenimiento Vehicular': 'R', 'Agro': 'O' };
 const LETRA_TIPO = { 'Fabricación': 'F', 'Reparación': 'R', 'Modificación': 'C', 'Mecanizado': 'M', 'Mantenimiento': 'P' };
 
 function faltanParaCodigo(o) {
@@ -28,7 +28,7 @@ const VOrdenes = {
     const pre = App.M.ots.filter(o => o.sinId);
     $('#preOT').innerHTML = pre.length ? pre.map((o, i) => {
       const f = faltanParaCodigo(o);
-      return '<button class="fila-b" data-f="' + o.fila + '" style="--i:' + i + '"><span class="dias num warn">' + f.length + '</span><span class="fb-txt"><b>' + esc(o.desc || '(sin descripción)') + '</b><small>' + esc([o.grupo !== 'Otros' || o.equipo ? Datos.GRUPO_CORTO[o.grupo] : '', o.sector, o.equipo, o.pieza].filter(Boolean).join(' · ')) + '</small>' +
+      return '<button class="fila-b" data-f="' + o.fila + '" style="--i:' + i + '"><span class="dias num warn">' + f.length + '</span><span class="fb-txt"><b>' + esc(o.desc || '(sin descripción)') + '</b><small>' + esc([o.solicitante || o.equipo ? Datos.GRUPO_CORTO[o.grupo] : '', o.sector, o.equipo, o.pieza].filter(Boolean).join(' · ')) + '</small>' +
         '<small class="faltan">' + f.map(x => '<i>' + esc(x) + '</i>').join('') + '</small></span><span class="fb-chips">' + ICON.flecha + '</span></button>';
     }).join('') : vacio('No hay pre-OT pendientes');
     $$('#preOT .fila-b').forEach(b => b.onclick = () => EditorOT.abrir(App.M.ots.find(o => o.fila === Number(b.dataset.f))));
@@ -163,7 +163,7 @@ const EditorOT = {
     const opcResp = (maq, v) => {
       const cands = Datos.candidatos(M, maq);
       const ninguno = !cands.length;
-      return '<option value="">' + (ninguno ? 'Nadie tiene competencia cargada' : 'Responsable…') + '</option>' + cands.map(c => '<option value="' + esc(c.nombre) + '"' + (c.nombre === v ? ' selected' : '') + '>' + esc(c.nombre) + (c.nivel ? ' · ' + '★'.repeat(Math.round(c.nivel)) : '') + '</option>').join('') +
+      return '<option value="">' + (ninguno ? 'Nadie tiene competencia cargada' : 'Responsable…') + '</option>' + cands.map(c => '<option value="' + esc(c.nombre) + '"' + (c.nombre === v ? ' selected' : '') + '>' + esc(c.nombre) + (c.externo ? ' (externo, fuera del taller)' : c.nivel ? ' · ' + '★'.repeat(Math.round(c.nivel)) : '') + '</option>').join('') +
         (v && !cands.some(c => c.nombre === v) ? '<option value="' + esc(v) + '" selected>' + esc(v) + ' (sin competencia en esta máquina)</option>' : '');
     };
     const pintarPasos = () => {

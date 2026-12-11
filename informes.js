@@ -58,9 +58,9 @@ const Informes = (() => {
     if (secs.length > ppal.length || ots.some(o => !o.sector)) seriesSol.push({ nombre: 'Otros sectores', color: T.motivo.Laboral, valores: grupos.map(g => ots.filter(o => o.grupo === g && (!o.sector || !colSec[o.sector])).length) });
     const crit = Datos.CRITICIDADES.filter(c => ots.some(o => o.criticidad === c));
     const lug = Array.from(Datos.sumaPor(ots, 'lugar').entries()).sort((a, b) => b[1] - a[1]);
-    const opsE = Array.from(Datos.sumaPor(ots, 'operario').entries()).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    const opsE = Array.from(Datos.sumaPor(ots.filter(o => o.operario && !Datos.esTercero(o.operario)), 'operario').entries()).sort((a, b) => b[1] - a[1]).map(x => x[0]);
     const promE = opsE.map(o2 => { const d = ots.filter(o => o.operario === o2).map(Datos.diasEntrega).filter(x => x != null); return d.length ? d.reduce((s2, x) => s2 + x, 0) / d.length : null; });
-    const perd = Datos.perdidasIncidencia(regs, M.registros);
+    const perd = Datos.perdidasIncidencia(regs, M.registros, M.jornadas);
     const top = Array.from(Datos.sumaPor(regs, 'ot', x => x.horas).entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
     const op = Array.from(Datos.sumaPor(regs, 'operario', x => x.horas).entries()).sort((a, b) => b[1] - a[1]);
     const paradas = regs.filter(Datos.esParada);
@@ -74,7 +74,7 @@ const Informes = (() => {
       criticidad: ['dona', { etiquetas: crit.flatMap(c => [c + ' · entregadas', c + ' · sin entregar']), valores: crit.flatMap(c => { const d = ots.filter(o => o.criticidad === c); const k = d.filter(o => o.estado === 'Entregado').length; return [k, d.length - k]; }), colores: crit.flatMap(c => [T.criticidad[c], T.criticidad[c] + '4d']), sub: 'OT' }, 260, crit.map(c => [c, ots.filter(o => o.criticidad === c).length, ots.filter(o => o.criticidad === c && o.estado === 'Entregado').length])],
       lugar: ['dona', { etiquetas: lug.map(x => x[0]), valores: lug.map(x => x[1]), colores: lug.map((x, i) => [T.serie[0], T.serie[1], T.serie[4], T.serie[3]][i] || T.motivo.Otro) }, 260, lug],
       opEstado: ['apilado', { etiquetas: opsE, series: Datos.ESTADOS.filter(e => ots.some(o => o.estado === e)).map(e => ({ nombre: e, color: T.estado[e], valores: opsE.map(o2 => ots.filter(o => o.operario === o2 && o.estado === e).length) })), etiquetaFin: j => promE[j] == null ? '' : 'x̄ ' + fmt1(promE[j]) + ' d' }, 300],
-      top: ['barrasH', { etiquetas: top.map(x => x[0]), valores: top.map(x => x[1]), colores: top.map(x => { const o = otMap.get(x[0]); return Graficos.colorGrupo(o ? o.grupo : 'Otros', T); }), etiqueta: i => fmt0(top[i][1]) + ' h · ' + fmtPct(totH ? top[i][1] / totH : 0) }, 320],
+      top: ['barrasH', { etiquetas: top.map(x => x[0]), valores: top.map(x => x[1]), colores: top.map(x => { const o = otMap.get(x[0]); return Graficos.colorGrupo(o ? o.grupo : 'Agro', T); }), etiqueta: i => fmt0(top[i][1]) + ' h · ' + fmtPct(totH ? top[i][1] / totH : 0) }, 320],
       operarios: ['apilado', { etiquetas: op.map(x => x[0]), series: [{ nombre: 'Efectivas', color: T.serie[0], valores: op.map(x => regs.filter(r => r.operario === x[0]).reduce((t, r) => t + r.efectivas, 0)) }, { nombre: 'Tramos de pérdida', color: T.motivo.Incidencia, valores: op.map(x => (perd.get(x[0]) || { tramo: 0 }).tramo) }, { nombre: 'Espera hasta retomar', color: T.serie[3], valores: op.map(x => (perd.get(x[0]) || { espera: 0 }).espera) }], etiquetaSeg: (i, j, v) => fmt0(v) + ' h', etiquetaFin: j => fmt0(op[j][1]) + ' h' }, 300],
       motivos: ['barrasH', { etiquetas: mot.map(x => x[0]), valores: mot.map(x => x[1]), colores: mot.map(x => T.motivo[tipoMot.get(x[0])] || T.motivo.Otro), etiqueta: i => fmt0(mot[i][1]) + ' · ' + fmtPct(paradas.length ? mot[i][1] / paradas.length : 0) }, 320],
       paradas,
@@ -167,7 +167,7 @@ const Informes = (() => {
         case 'motivos': {
           const inc = G.paradas.filter(x => x.tipoMotivo === 'Incidencia').length;
           h += secc('Motivos de parada') + img('motivos', 'Motivos de parada') +
-            '<p style="font-size:12px;margin:6px 0;">' + fmtPct(G.paradas.length ? inc / G.paradas.length : 0) + ' de las paradas fueron por una incidencia (' + inc + ' de ' + G.paradas.length + '). No incluye «Trabajo Finalizado» ni «Fin de jornada».</p>';
+            '<p style="font-size:12px;margin:6px 0;">' + fmtPct(G.paradas.length ? inc / G.paradas.length : 0) + ' de las paradas fueron por una incidencia (' + inc + ' de ' + G.paradas.length + '). No incluye «Trabajo Finalizado», «Paso terminado» ni «Fin de jornada».</p>';
           break;
         }
         case 'competencias': {

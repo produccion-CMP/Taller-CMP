@@ -88,7 +88,18 @@ const VTrabajo = {
   formAvance() {
     const f = $('#fAvance');
     const F = App.M.form;
-    const ult = almacen.get('tcmp-ult-avance', {});
+    const ult = Object.assign({}, almacen.get('tcmp-ult-avance', {}));
+    const jo = Jornada.hoy();
+    const hm = x => fmtHora(((x % 1440) + 1440) % 1440).padStart(5, '0');
+    const atajos = ['06:00', '07:30', '10:00', '14:00', '15:30', '18:00'];
+    if (jo) {
+      const mios = App.M.registros.filter(r => r.operario === Sesion.p.operario && r.fecha && r.fecha.getTime() === hoy0().getTime() && r.fin != null);
+      const ahora = new Date().getHours() * 60 + new Date().getMinutes();
+      ult.ini = hm(mios.length ? Math.max(...mios.map(r => r.fin)) : jo.ini);
+      ult.fin = hm(Math.min(ahora, jo.fin));
+      atajos.push(hm(jo.ini), hm(jo.fin));
+    }
+    const atajosU = Array.from(new Set(atajos)).sort();
     const todos = puede('avance.todos');
     const chips = (nombre, lista, actual) => '<div class="chips" data-campo="' + nombre + '">' + lista.map(x => '<button type="button" class="' + (x === actual ? 'on' : '') + '" data-v="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>';
     const grupos = {};
@@ -99,7 +110,7 @@ const VTrabajo = {
       (todos ? '<label class="campo-f"><span>Operario</span><select id="avOper">' + F.operarios.map(o => '<option' + (o === Sesion.p.operario ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select></label>' : '') +
       '<label class="campo-f"><span>Fecha</span><input type="date" id="avFecha" value="' + isoDia(hoy0()) + '" max="' + isoDia(hoy0()) + '" required></label>' +
       '<div class="campo-f"><span>Horario</span><div class="horas"><input type="time" id="avIni" value="' + esc(ult.ini || '06:00') + '" required><span>→</span><input type="time" id="avFin" value="' + esc(ult.fin || '14:00') + '" required><b class="num" id="avDur"></b></div>' +
-        '<div class="chips mini" id="avAtajos">' + ['06:00', '07:30', '10:00', '14:00', '15:30', '18:00'].map(h => '<button type="button" data-h="' + h + '">' + h + '</button>').join('') + '</div></div>' +
+        '<div class="chips mini" id="avAtajos">' + atajosU.map(h => '<button type="button" data-h="' + h + '"' + (jo && (h === hm(jo.ini) || h === hm(jo.fin)) ? ' class="jor-h" title="Tu jornada"' : '') + '>' + h + '</button>').join('') + '</div></div>' +
       '<div class="campo-f ancho"><span>Máquina usada</span>' + chips('maquina', F.maquinas, ult.maquina) + '</div>' +
       '<div class="campo-f"><span>Lugar</span>' + chips('lugar', ['Taller Cevil', 'Taller YB'], ult.lugar || 'Taller Cevil') + '</div>' +
       '<label class="campo-f"><span>Motivo de parada</span><select id="avMotivo" required><option value="">¿Por qué paraste?</option>' + Object.keys(grupos).map(g => '<optgroup label="' + esc(g) + '">' + grupos[g].map(m => '<option value="' + esc(m) + '">' + esc(Datos.limpio(m) === 'Paso termiando' ? 'Paso terminado' : m) + '</option>').join('') + '</optgroup>').join('') + '</select></label>' +

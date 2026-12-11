@@ -53,7 +53,7 @@ const DocOT = (() => {
   function htmlInforme(o, obs, modo) {
     const M = App.M;
     const regs = M.registros.filter(r => r.ot === o.id).sort((a, b) => (a.fecha || 0) - (b.fecha || 0) || (a.ini || 0) - (b.ini || 0));
-    const perd = Datos.perdidasIncidencia(regs, M.registros);
+    const perd = Datos.perdidasIncidencia(regs, M.registros, M.jornadas);
     const ev = (perd.eventos || []).filter(e => e.ot === o.id);
     const hh = regs.reduce((s, r) => s + r.horas, 0);
     const ef = regs.reduce((s, r) => s + r.efectivas, 0);
