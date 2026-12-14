@@ -1,6 +1,32 @@
 'use strict';
 
 const Graficos = (() => {
+  let lienzoMedir = null;
+  function anchoTexto(txt, fuente) {
+    if (!lienzoMedir) lienzoMedir = document.createElement('canvas').getContext('2d');
+    lienzoMedir.font = fuente || '600 11px "JetBrains Mono", ui-monospace, monospace';
+    return lienzoMedir.measureText(String(txt || '')).width;
+  }
+  function margenEtiquetas(n, fmt, dentro) {
+    let m = 0;
+    for (let i = 0; i < n; i++) {
+      const a = fmt ? String(fmt(i) || '') : '';
+      const b = dentro ? String(dentro(i) || '') : '';
+      m = Math.max(m, anchoTexto(b && a ? b + ' · ' + a : a || b));
+    }
+    return Math.ceil(m + 14);
+  }
+  function partirEtiqueta(s, max) {
+    s = String(s || '');
+    if (s.length <= max) return s;
+    const pal = s.split(' ');
+    const lineas = [];
+    let act = '';
+    pal.forEach(w => { if ((act + ' ' + w).trim().length > max && act) { lineas.push(act); act = w; } else act = (act + ' ' + w).trim(); });
+    if (act) lineas.push(act);
+    return lineas.slice(0, 3);
+  }
+
   const TEMAS = {
     light: {
       serie: ['#4a8be6', '#ee7f45', '#1fae8c', '#dd9c12', '#7f6aea', '#de5f95'],
@@ -49,7 +75,19 @@ const Graficos = (() => {
       ctx.fillStyle = opts.color;
       ctx.textBaseline = 'middle';
       metaUlt.data.forEach((el, i) => {
-        const txt = opts.fmt(i, chart);
+        let txt = opts.fmt(i, chart);
+        if (horizontal && opts.dentro) {
+          const d = String(opts.dentro(i) || '');
+          const ancho = Math.abs(el.x - el.base);
+          const w = ctx.measureText(d).width;
+          if (d && w + 14 <= ancho) {
+            ctx.save();
+            ctx.fillStyle = opts.colorDentro || '#fff';
+            ctx.textAlign = 'right';
+            ctx.fillText(d, el.x - 7, el.y);
+            ctx.restore();
+          } else if (d) txt = txt ? d + ' · ' + txt : d;
+        }
         if (!txt) return;
         if (horizontal) {
           ctx.textAlign = 'left';
@@ -241,13 +279,14 @@ const Graficos = (() => {
       o.plugins.formatoTip = d.formatoTip || (dp => fmt0(dp.parsed.x));
       if (d.extraTip) o.plugins.extraTip = d.extraTip;
       o.plugins.etiquetas = { color: t.muted, fmt: d.etiquetaFin || (i => fmt0(d.series.reduce((s, x) => s + (x.valores[i] || 0), 0))) };
+      o.layout = Object.assign({}, o.layout, { padding: Object.assign({}, (o.layout || {}).padding, { right: margenEtiquetas(d.etiquetas.length, o.plugins.etiquetas.fmt) }) });
       o.plugins.segmentos = { color: 'rgba(255,255,255,.95)', fmt: d.etiquetaSeg || null };
       o.plugins.legend.labels.filter = it => !d.ocultarLeyenda || !d.ocultarLeyenda.includes(it.text);
       if (d.onClick) {
         o.onClick = (e, els) => { if (els.length) d.onClick(d.etiquetas[els[0].index], d.series[els[0].datasetIndex]); };
         o.onHover = (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; };
       }
-      o.scales.y.ticks.callback = function (v) { const s = this.getLabelForValue(v); return s.length > 22 ? s.slice(0, 21) + '…' : s; };
+      o.scales.y.ticks.callback = function (v) { return partirEtiqueta(this.getLabelForValue(v), 20); };
       return {
         type: 'bar',
         data: { labels: d.etiquetas, datasets: d.series.map(x => barrasDS(x.nombre, x.valores, x.color, t, { borderWidth: { right: 2 }, borderSkipped: false, borderRadius: 4 })) },
@@ -277,16 +316,14 @@ const Graficos = (() => {
       o.interaction.intersect = true;
       o.plugins.formatoTip = d.formatoTip || (dp => fmt1(dp.parsed.x));
       if (d.extraTip) o.plugins.extraTip = d.extraTip;
-      o.plugins.etiquetas = { color: t.muted, fmt: d.etiqueta || (i => fmt1(d.valores[i])) };
+      o.plugins.etiquetas = { color: t.muted, fmt: d.etiqueta || (i => fmt1(d.valores[i])), dentro: d.etiquetaDentro || null };
+      o.layout = Object.assign({}, o.layout, { padding: Object.assign({}, (o.layout || {}).padding, { right: margenEtiquetas(d.etiquetas.length, o.plugins.etiquetas.fmt, d.etiquetaDentro) }) });
       if (d.onClick) {
         o.onClick = (e, els) => { if (els.length) d.onClick(d.claves ? d.claves[els[0].index] : d.etiquetas[els[0].index]); };
         o.onHover = (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; };
       }
-      o.scales.y.ticks.callback = function (v) { const s = this.getLabelForValue(v); return s.length > 22 ? s.slice(0, 21) + '…' : s; };
+      o.scales.y.ticks.callback = function (v) { return partirEtiqueta(this.getLabelForValue(v), 20); };
       const colores = d.colores || d.valores.map(() => d.color || t.serie[0]);
-      const mx = Math.max(0, ...d.valores);
-      const largo = Math.max(0, ...d.valores.map((v, i) => String((d.etiqueta || (j => fmt1(d.valores[j])))(i)).length));
-      if (mx > 0) o.scales.x.suggestedMax = mx * (1 + Math.min(0.9, largo * 0.022));
       return { type: 'bar', data: { labels: d.etiquetas, datasets: [barrasDS(d.serie || '', d.valores, colores, t)] }, options: o };
     }
   };

@@ -341,7 +341,7 @@ const Datos = (() => {
 
     return {
       ots, registros, cierres, competencias, calidad, pasos,
-      materialesOT, jornadas,
+      materialesOT, jornadas, textos: crudo.textos || [],
       materiales: (crudo.materiales || []).filter(x => !/^(ninguno|varios)$/.test(clave(x[0]))).map(x => ({ material: x[0], unidad: x[1] || 'u' })).sort((a, b) => a.material.localeCompare(b.material, 'es')),
       unidades: crudo.unidades || ['u'],
       version: crudo.version || '',

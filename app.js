@@ -1,12 +1,12 @@
 'use strict';
 
 const VISTAS = {
-  resumen: { v: VResumen, t: 'Resumen', ok: () => true },
-  equipo: { v: VEquipo, t: 'Equipo y máquinas', ok: () => puede('ver.equipo') },
-  registros: { v: VRegistros, t: 'Registros', ok: () => puede('ver.registros') },
-  trabajo: { v: VTrabajo, t: 'Mi trabajo', ok: () => puede('avance.propio', 'avance.todos', 'ot.cerrar') },
-  ordenes: { v: VOrdenes, t: 'Órdenes', ok: () => puede('ot.crear') },
-  admin: { v: VAdmin, t: 'Admin', ok: () => puede('admin.usuarios', 'admin.auditoria', 'catalogo.editar') }
+  resumen: { v: VResumen, t: 'Resumen', c: 'Resumen', i: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z"/></svg>', ok: () => true },
+  equipo: { v: VEquipo, t: 'Equipo y máquinas', c: 'Equipo', i: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/></svg>', ok: () => puede('ver.equipo') },
+  registros: { v: VRegistros, t: 'Registros', c: 'Registros', i: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>', ok: () => puede('ver.registros') },
+  trabajo: { v: VTrabajo, t: 'Mi trabajo', c: 'Trabajo', i: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/></svg>', ok: () => puede('avance.propio', 'avance.todos', 'ot.cerrar') },
+  ordenes: { v: VOrdenes, t: 'Órdenes', c: 'Órdenes', i: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>', ok: () => puede('ot.crear') },
+  admin: { v: VAdmin, t: 'Admin', c: 'Admin', i: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>', ok: () => puede('admin.usuarios', 'admin.auditoria', 'catalogo.editar') }
 };
 
 const Cargador = {
@@ -43,7 +43,8 @@ function rutaActual() {
 
 function construirNav() {
   const nav = $('#nav');
-  nav.innerHTML = '<span class="pill" id="navPill"></span>' + Object.keys(VISTAS).filter(k => VISTAS[k].ok()).map(k => '<a href="#/' + k + '" data-v="' + k + '">' + VISTAS[k].t + '</a>').join('');
+  nav.innerHTML = '<span class="pill" id="navPill"></span>' + Object.keys(VISTAS).filter(k => VISTAS[k].ok()).map(k => '<a href="#/' + k + '" data-v="' + k + '" title="' + VISTAS[k].t + '"><span class="nv-i">' + VISTAS[k].i + '</span><span class="nv-l">' + VISTAS[k].t + '</span><span class="nv-c">' + VISTAS[k].c + '</span></a>').join('');
+  requestAnimationFrame(ajustarNav);
  const p = Sesion.p;
   $('#btnInforme').hidden = !puede('informe.generar');
   $('#btnCalidad').hidden = !puede('ver.calidad');
@@ -51,6 +52,15 @@ function construirNav() {
   $('#btnUsuario').hidden = !p;
   if (!p) { $('#btnUsuario').innerHTML = ''; return; }
   $('#btnUsuario').innerHTML = '<span class="avatar">' + esc((p.nombre || p.usuario).split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase()) + '</span><span class="usu-txt"><b>' + esc(p.nombre) + '</b><small>' + esc(p.rolNombre) + '</small></span>';
+}
+
+function ajustarNav() {
+  const nav = $('#nav');
+  if (!nav || window.innerWidth <= 600) { if (nav) nav.classList.remove('corta', 'iconos'); return; }
+  nav.classList.remove('corta', 'iconos');
+  if (nav.scrollWidth > nav.clientWidth + 1) nav.classList.add('corta');
+  if (nav.scrollWidth > nav.clientWidth + 1) nav.classList.add('iconos');
+  moverPillNav();
 }
 
 function moverPillNav() {
@@ -179,6 +189,9 @@ const Reloj = {
     h.innerHTML = hh + '<i class="' + (ahora.getSeconds() % 2 ? 'off' : '') + '">:</i>' + mm;
     const f = ahora.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
     $('#relojFecha').textContent = f.charAt(0).toUpperCase() + f.slice(1);
+    const lector = !Sesion.p;
+    $('#reloj').classList.toggle('lector', lector);
+    if (lector) { $('#reloj').title = $('#relojFecha').textContent; return; }
     const min = ahora.getHours() * 60 + ahora.getMinutes() + ahora.getSeconds() / 60;
     const jo = typeof Jornada !== 'undefined' ? Jornada.hoy() : null;
     const real = jo ? jo.ini : this.inicioHoy();
@@ -195,7 +208,7 @@ const Reloj = {
     if (min < ini) {
       chip.textContent = 'Por empezar';
       prog.style.width = '0%';
-      resta.textContent = 'en ' + this.dur(ini - min);
+      resta.textContent = 'empieza en ' + this.dur(ini - min);
     } else if (min <= fin) {
       chip.textContent = jo ? 'Mi jornada' : real == null ? 'Estimada' : 'Jornada';
       prog.style.width = ((min - ini) / largo * 100).toFixed(1) + '%';
@@ -206,13 +219,13 @@ const Reloj = {
       chip.classList.add('ext');
       prog.style.width = '100%';
       prog.className = 'ext';
-      resta.textContent = '+' + this.dur(min - fin);
+      resta.textContent = '+' + this.dur(min - fin) + ' sobre ' + fmtH(largo / 60);
     } else {
       chip.textContent = 'Fuera de horario';
       chip.classList.add('off');
       prog.style.width = '100%';
       prog.className = 'off';
-      resta.textContent = real == null ? 'sin actividad' : 'terminada';
+      resta.textContent = real == null ? 'sin actividad registrada hoy' : 'jornada de hoy terminada';
     }
   },
   iniciar() {
@@ -336,7 +349,7 @@ function aplicarDatos(crudo, o) {
     Perfil.publico = crudo.perfil;
   }
   const g = App.M.generado;
-  $('#actualizado').textContent = (o.previo ? 'Actualizando…' : App.offline ? 'Sin conexión · ' + fmtF(g) : 'En vivo · ' + fmtHora(g.getHours() * 60 + g.getMinutes()));
+  $('#actualizado').textContent = (o.previo ? 'Actualizando datos…' : App.offline ? 'Sin conexión · datos del ' + fmtF(g) : 'Últ. actualización de datos · ' + fmtHora(g.getHours() * 60 + g.getMinutes()).padStart(5, '0'));
   $('#actualizado').title = 'Datos leídos de la planilla el ' + fmtF(g) + ' ' + fmtHora(g.getHours() * 60 + g.getMinutes()) + '. Se actualizan solos cuando hay cambios.';
   $('#actualizado').classList.toggle('vivo', !o.previo && !App.offline);
   Reloj.tic();
@@ -417,7 +430,7 @@ async function cargar(forzar, silencioso) {
     if (App.M) {
       toast(e.message, 'bad', 7000);
       const g = App.M.generado;
-      $('#actualizado').textContent = 'Sin actualizar · ' + fmtHora(g.getHours() * 60 + g.getMinutes());
+      $('#actualizado').textContent = 'Sin actualizar · datos de las ' + fmtHora(g.getHours() * 60 + g.getMinutes()).padStart(5, '0');
       $('#actualizado').classList.remove('vivo');
       return;
     }
@@ -467,14 +480,17 @@ function menuUsuario() {
   if (m.classList.contains('on')) { m.classList.remove('on'); return; }
   const p = Sesion.p;
   m.innerHTML = '<div class="mu-h"><b>' + esc(p.nombre) + '</b><small>' + esc(p.usuario) + ' · ' + esc(p.rolNombre) + '</small>' + (p.operario ? '<small>Operario: ' + esc(p.operario) + '</small>' : '') + '</div>' +
+    (puede('admin.usuarios') ? '<button id="muTextos">' + ICON.editar + (document.body.classList.contains('editando-textos') ? 'Terminar edición de textos' : 'Editar textos del tablero') + '</button>' : '') +
     '<button id="muClave">' + ICON.llave + 'Cambiar clave</button><button id="muSalir">' + ICON.salir + 'Cerrar sesión</button>';
   m.classList.add('on');
+  if ($('#muTextos')) $('#muTextos').onclick = () => { m.classList.remove('on'); Textos.alternar(); };
   $('#muClave').onclick = () => { m.classList.remove('on'); modalClave(false); };
   $('#muSalir').onclick = () => { m.classList.remove('on'); salir(); };
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   Tema.icono();
+  Textos.enlazar();
   $('#btnRefrescar').innerHTML = ICON.refrescar;
   $('#btnCalidad').innerHTML = ICON.calidad;
   $('#btnInforme').innerHTML = ICON.informe + '<span>Informe</span>';
@@ -496,7 +512,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('tema', () => { if (App.M) { BarraFiltros.render(); irA(App.vista); } });
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (Tema.modo() === 'auto') document.dispatchEvent(new CustomEvent('tema')); });
   let rz = 0;
-  window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { moverPillNav(); BarraFiltros.pildoras(); if (App.vista === 'registros') VRegistros.pildora(); if (App.vista === 'resumen' && VResumen._cajas && $('#cajas')) { $('#cajas').innerHTML = Visual.cajas(VResumen._cajas, Graficos.T(), $('#cajas').clientWidth); Visual.enlazarCajas($('#cajas')); } }, 120); });
+  window.addEventListener('resize', () => { ajustarNav(); clearTimeout(rz); rz = setTimeout(() => { moverPillNav(); BarraFiltros.pildoras(); if (App.vista === 'registros') VRegistros.pildora(); if (App.vista === 'resumen' && VResumen._cajas && $('#cajas')) { $('#cajas').innerHTML = Visual.cajas(VResumen._cajas, Graficos.T(), $('#cajas').clientWidth); Visual.enlazarCajas($('#cajas')); } }, 120); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('.modal-panel.bloqueado')) { Drawer.cerrar(); Modal.cerrar(); $('#menuUsu').classList.remove('on'); } });
   document.addEventListener('scroll', () => Tip.ocultar(), { passive: true });
 

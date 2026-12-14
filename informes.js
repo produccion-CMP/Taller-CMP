@@ -153,7 +153,7 @@ const Informes = (() => {
           h += secc('Concentración de horas-hombre (top 8 OT)') + img('top', 'Top OT por horas') +
             tabla(['OT', 'Descripción', 'Equipo'], G.topIds.map(id => { const o = G.otMap.get(id); return [esc(id), esc(o ? o.desc : 'Sin maestro'), esc(o ? o.equipo : '')]; }));
           break;
-        case 'operarios': h += secc('Horas-hombre: trabajo efectivo vs paradas') + img('operarios', 'Horas por operario') + '<p style="' + S.p + 'margin-top:6px;">Trabajos del turno: trabajo efectivo fuera de las OT. En paradas: horas de los tramos con un motivo de parada (avería, interrupción, sin insumos, sin repuesto, mantenimiento).</p>'; break;
+        case 'operarios': h += secc('Horas-hombre: trabajo efectivo vs paradas') + img('operarios', 'Horas por operario') + '<p style="' + S.p + 'margin-top:6px;">Trabajos del turno: trabajo de rutina planificado, no es parada ni tiempo de OT. En paradas: horas de los tramos con un motivo de parada (avería, interrupción, sin insumos, sin repuesto, mantenimiento).</p>'; break;
         case 'maquinas': {
           const conf = new Map(M.mantenimiento.map(x => [x.maquina, x]));
           const maqs = (M.competencias.maquinas.length ? M.competencias.maquinas : M.form.maquinas).filter(m => Datos.clave(m) !== 'ninguna');
@@ -168,7 +168,7 @@ const Informes = (() => {
         case 'motivos': {
           const inc = G.paradas.filter(x => x.tipoMotivo === 'Incidencia').length;
           h += secc('Motivos de parada') + img('motivos', 'Motivos de parada') +
-            '<p style="font-size:12px;margin:6px 0;">Horas registradas en parada: ' + fmt1(G.paradas.reduce((a, x) => a + x.horas, 0)) + ' h en ' + G.paradas.length + ' registros (' + inc + ' por incidencias). Trabajos fuera de OT (justificación, no parada): ' + fmt1(G.regs.filter(x => x.turno).reduce((a, x) => a + x.horas, 0)) + ' h. Cambiar de OT no cuenta como parada; la demora de terceros se informa aparte (' + fmt1(G.regs.filter(x => x.demora).reduce((a, x) => a + x.horas, 0)) + ' h).</p>';
+            '<p style="font-size:12px;margin:6px 0;">Horas registradas en parada: ' + fmt1(G.paradas.reduce((a, x) => a + x.horas, 0)) + ' h en ' + G.paradas.length + ' registros (' + inc + ' por incidencias). Trabajos del turno (rutina, no parada): ' + fmt1(G.regs.filter(x => x.turno).reduce((a, x) => a + x.horas, 0)) + ' h. Cambiar de OT no cuenta como parada; la demora de terceros se informa aparte (' + fmt1(G.regs.filter(x => x.demora).reduce((a, x) => a + x.horas, 0)) + ' h).</p>';
           break;
         }
         case 'competencias': {
