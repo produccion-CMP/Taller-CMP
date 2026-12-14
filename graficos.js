@@ -284,6 +284,9 @@ const Graficos = (() => {
       }
       o.scales.y.ticks.callback = function (v) { const s = this.getLabelForValue(v); return s.length > 22 ? s.slice(0, 21) + '…' : s; };
       const colores = d.colores || d.valores.map(() => d.color || t.serie[0]);
+      const mx = Math.max(0, ...d.valores);
+      const largo = Math.max(0, ...d.valores.map((v, i) => String((d.etiqueta || (j => fmt1(d.valores[j])))(i)).length));
+      if (mx > 0) o.scales.x.suggestedMax = mx * (1 + Math.min(0.9, largo * 0.022));
       return { type: 'bar', data: { labels: d.etiquetas, datasets: [barrasDS(d.serie || '', d.valores, colores, t)] }, options: o };
     }
   };

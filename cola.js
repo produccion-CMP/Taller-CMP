@@ -55,6 +55,7 @@ const Cola = {
       this.procesando = false;
       this.indicador();
     }
+    if (enviados && this.mios().some(x => x.estado === 'pendiente')) setTimeout(() => this.procesar(), 600);
     if (enviados) {
       toast(enviados === 1 ? 'Registro sincronizado' : enviados + ' registros sincronizados', 'ok', 3500);
       if (App.M) await cargar(true, true);

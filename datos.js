@@ -8,15 +8,14 @@ const Datos = (() => {
   const ESTADOS = ['Entregado', 'En curso', 'Pendiente', 'No entregado'];
   const CRITICIDADES = ['Alta', 'Media', 'Baja'];
   const ESTADOS_PASO = ['Pendiente', 'En curso', 'Terminado'];
-  const COMPUTOS = ['Sin pérdida', 'Fin de jornada', 'Pérdida hasta retomar', 'Tramo es pérdida'];
+  const COMPUTOS = ['Trabajo', 'Parada', 'Demora de tercero'];
   function computoDefecto(motivo, tipo) {
     const k = clave(motivo);
-    if (clave(tipo) === 'finalizacion' || /^trabajofinalizado|^pasoterm/.test(k)) return 'Sin pérdida';
-    if (/^findejornada/.test(k)) return 'Fin de jornada';
-    if (/^sininsumo|^sinrepuesto|^averia|^mantenimiento/.test(k)) return 'Tramo es pérdida';
-    return 'Pérdida hasta retomar';
+    if (clave(tipo) === 'finalizacion' || /^trabajofinalizado|^pasoterm|^findejornada|^pausa$/.test(k)) return 'Trabajo';
+    if (/^trabajodetercero/.test(k)) return 'Demora de tercero';
+    return 'Parada';
   }
-  const esParada = r => !!r.motivo && r.tipoMotivo !== 'Finalización' && r.computo !== 'Fin de jornada' && r.computo !== 'Sin pérdida';
+  const esParada = r => r.computo === 'Parada';
 
   const clave = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const limpio = s => String(s == null ? '' : s).replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -193,18 +192,22 @@ const Datos = (() => {
           maquina: limpio(val(f, c.maquina)), operario: limpio(val(f, c.operario)),
           avance: limpio(val(f, c.avance)), motivo,
           tipoMotivo: motivoTipo.get(clave(motivo)) || (motivo ? 'Otro' : ''),
-          computo: motivoComp.get(clave(motivo)) || (motivo ? computoDefecto(motivo, '') : 'Sin pérdida'),
+          computo: motivoComp.get(clave(motivo)) || (motivo ? computoDefecto(motivo, '') : 'Trabajo'),
           lugar: corregir('lugar', val(f, c.lugar)),
           tipo: (o && o.tipo) || corregir('tipo', val(f, c.tipo)) || tipoDeSufijo(ot),
           criticidad: o ? o.criticidad : '', estado: o ? o.estado : '',
           paso: ((limpio(val(f, c.paso)).match(/^P\d+/i) || [''])[0]).toUpperCase()
         };
         r.externo = clave(r.operario) === 'tercero';
-        r.perdida = r.computo === 'Tramo es pérdida';
-        r.efectivas = r.perdida ? 0 : horas;
+        r.perdida = r.computo === 'Parada';
+        r.demora = r.computo === 'Demora de tercero';
+        r.efectivas = r.computo === 'Trabajo' ? horas : 0;
+        r.hh = r.demora ? 0 : horas;
         registros.push(r);
         if (o) {
-          o.hh += horas;
+          o.hh += r.hh;
+          o.demora = (o.demora || 0) + (r.demora ? horas : 0);
+          o.parada = (o.parada || 0) + (r.perdida ? horas : 0);
           o.tramos++;
           if (fecha && (!o.primerTramo || fecha < o.primerTramo)) o.primerTramo = fecha;
           if (fecha && (!o.ultimoTramo || fecha > o.ultimoTramo)) o.ultimoTramo = fecha;
@@ -330,7 +333,7 @@ const Datos = (() => {
     ots.forEach(o => { if (o.pasos) o.pasos.sort((a, b) => a.etapa - b.etapa || a.n - b.n); });
 
     const maquinas = (H['Maquinas'] || []).slice(1).map(f => limpio(f[0])).filter(x => x && clave(x) !== 'ninguna');
-    const motivos = tMot.slice(1).filter(f => limpio(f[0])).map(f => ({ motivo: limpio(f[0]), tipo: limpio(f[1]) || 'Otro', computo: motivoComp.get(clave(corregir('motivo', f[0]))) || 'Sin pérdida' }));
+    const motivos = tMot.slice(1).filter(f => limpio(f[0])).map(f => ({ motivo: limpio(f[0]), tipo: limpio(f[1]) || 'Otro', computo: motivoComp.get(clave(corregir('motivo', f[0]))) || 'Trabajo' }));
     const operariosForm = unicos(competencias.operarios.map(o => o.nombre).filter(n => clave(n) !== 'tercero').concat(registros.map(r => r.operario)).filter(n => !/^Operario [A-Z]\d*$/.test(n)));
 
     return {
@@ -412,10 +415,12 @@ const Datos = (() => {
     const abiertasActuales = filtrarOTs(M, F, null).filter(o => o.abierta);
     const edades = abiertasActuales.filter(o => o.fecha).map(o => Math.max(0, Math.round((hoy - o.fecha) / 86400000)));
     const entregadas = ots.filter(o => !o.abierta).length;
-    const hh = regs.reduce((s, r) => s + r.horas, 0);
+    const hh = regs.reduce((s, r) => s + r.hh, 0);
     const pa = regs.filter(esParada);
     const incid = pa.filter(r => r.tipoMotivo === 'Incidencia').length;
     const paradas = pa.length;
+    const hParada = pa.reduce((s, r) => s + r.horas, 0);
+    const hDemora = regs.filter(r => r.demora).reduce((s, r) => s + r.horas, 0);
     return {
       total: ots.length,
       entregadas,
@@ -428,7 +433,9 @@ const Datos = (() => {
       tramos: regs.length,
       incidencias: incid,
       paradas,
-      pctIncidencias: paradas ? incid / paradas : null
+      pctIncidencias: paradas ? incid / paradas : null,
+      hParada, hDemora,
+      pctParada: hh ? hParada / hh : null
     };
   }
 
@@ -495,66 +502,19 @@ const Datos = (() => {
     return links;
   }
 
-  function perdidasIncidencia(regs, todos, jornadas) {
-    const base = (todos || regs).filter(r => r.fecha && r.ini != null && r.fin != null && r.operario && !r.externo);
-    const finM = r => r.fin < r.ini ? r.fin + 1440 : r.fin;
-    const porOp = new Map();
-    base.forEach(r => { (porOp.get(r.operario) || porOp.set(r.operario, []).get(r.operario)).push(r); });
-    const ventanas = new Map();
-    porOp.forEach((l, op) => {
-      l.sort((a, b) => a.fecha - b.fecha || a.ini - b.ini);
-      const v = new Map();
-      l.forEach(r => { const k = r.fecha.getTime(); const w = v.get(k) || [r.ini, finM(r)]; w[0] = Math.min(w[0], r.ini); w[1] = Math.max(w[1], finM(r)); v.set(k, w); });
-      ventanas.set(op, v);
-    });
-    if (jornadas) jornadas.forEach((j, k) => {
-      const [t, op] = k.split('|');
-      if (!ventanas.has(op)) ventanas.set(op, new Map());
-      const v = ventanas.get(op);
-      const w = v.get(Number(t));
-      v.set(Number(t), w ? [Math.min(w[0], j.ini), Math.max(w[1], j.fin)] : [j.ini, j.fin]);
-    });
-    const finOT = new Map();
-    base.forEach(r => { if (r.tipoMotivo === 'Finalización') { const t = r.fecha.getTime() + finM(r) * 60000; if (!finOT.has(r.ot) || t < finOT.get(r.ot)) finOT.set(r.ot, t); } });
+  function perdidasIncidencia(regs) {
     const out = new Map();
     const eventos = [];
-    const DIA = 86400000;
     regs.forEach(r => {
-      if (!r.fecha || r.ini == null || r.fin == null || !r.operario || r.externo) return;
-      const x = out.get(r.operario) || { horas: 0, tramo: 0, espera: 0, medidas: 0, sinReanudar: 0 };
-      out.set(r.operario, x);
-      if (r.computo === 'Tramo es pérdida') {
-        x.tramo += r.horas; x.horas += r.horas; x.medidas++;
-        eventos.push({ operario: r.operario, ot: r.ot, motivo: r.motivo, tipo: 'tramo', horas: r.horas, fecha: r.fecha, desde: r.ini, avance: r.avance });
+      if (!r.operario || r.externo || !(r.perdida || r.demora)) return;
+      if (r.demora) {
+        eventos.push({ operario: r.operario, ot: r.ot, motivo: r.motivo, tipo: 'tercero', horas: r.horas, fecha: r.fecha, desde: r.ini, avance: r.avance });
         return;
       }
-      if (r.computo !== 'Pérdida hasta retomar' && r.computo !== 'Fin de jornada') return;
-      const l = porOp.get(r.operario) || [];
-      const i = l.indexOf(r);
-      const t0 = r.fecha.getTime() + finM(r) * 60000;
-      let res = null;
-      for (let j = i + 1; j < l.length; j++) {
-        const y = l[j];
-        if (y.fecha.getTime() - r.fecha.getTime() > 45 * DIA) break;
-        if (y.ot === r.ot && y.fecha.getTime() + y.ini * 60000 >= t0 - 60000) { res = y; break; }
-      }
-      const tf = finOT.get(r.ot);
-      if (!res || (tf && tf < res.fecha.getTime() + res.ini * 60000 && tf >= t0)) { if (r.computo !== 'Fin de jornada') x.sinReanudar++; return; }
-      const v = ventanas.get(r.operario);
-      let min = 0;
-      for (let d = r.fecha.getTime(); d <= res.fecha.getTime(); d += DIA) {
-        const dd = new Date(d); dd.setHours(0, 0, 0, 0);
-        const w = v.get(dd.getTime());
-        if (!w) continue;
-        let a = w[0], b = w[1];
-        if (dd.getTime() === r.fecha.getTime()) a = Math.max(a, finM(r));
-        if (dd.getTime() === res.fecha.getTime()) b = Math.min(b, res.ini);
-        if (r.computo === 'Fin de jornada' && dd.getTime() === r.fecha.getTime()) continue;
-        if (b > a) min += b - a;
-      }
-      if (r.computo === 'Fin de jornada' && !min) return;
-      x.espera += min / 60; x.horas += min / 60; x.medidas++;
-      if (min >= 1) eventos.push({ operario: r.operario, ot: r.ot, motivo: r.motivo, tipo: r.computo === 'Fin de jornada' ? 'jornada' : 'espera', horas: min / 60, fecha: r.fecha, desde: finM(r), hasta: res.fecha, avance: r.avance });
+      const x = out.get(r.operario) || { horas: 0, tramo: 0, espera: 0, medidas: 0, sinReanudar: 0 };
+      out.set(r.operario, x);
+      x.tramo += r.horas; x.horas += r.horas; x.medidas++;
+      eventos.push({ operario: r.operario, ot: r.ot, motivo: r.motivo, tipo: 'parada', horas: r.horas, fecha: r.fecha, desde: r.ini, avance: r.avance });
     });
     out.eventos = eventos;
     return out;

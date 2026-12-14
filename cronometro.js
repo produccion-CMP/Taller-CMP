@@ -16,6 +16,40 @@ const Crono = {
     const todos = App.M.form.motivos;
     return tipos ? todos.filter(m => tipos.includes(m.tipo)) : todos;
   },
+  motivoPausa() {
+    const m = App.M.form.motivos.find(x => Datos.clave(x.motivo) === 'pausa');
+    return m ? m.motivo : '';
+  },
+  ventanaDia(d) {
+    const j = App.M.jornadas.get(d.getTime() + '|' + Sesion.p.operario);
+    if (j) return [j.ini, j.fin];
+    const ini = Reloj.inicioEstimado();
+    return [ini, ini + 480];
+  },
+  registrarParada(e, hasta) {
+    if (!e.pausaDesde || !e.motivoPausa || !this.motivoPausa()) return 0;
+    const desde = new Date(e.pausaDesde);
+    if (hasta - desde < 60000) return 0;
+    const avance = 'Parada: ' + e.motivoPausa + (e.detallePausa ? ' · ' + e.detallePausa : '');
+    let n = 0;
+    const d0 = new Date(desde); d0.setHours(0, 0, 0, 0);
+    const dz = new Date(hasta); dz.setHours(0, 0, 0, 0);
+    for (let d = new Date(d0); d <= dz && n < 31; d.setDate(d.getDate() + 1)) {
+      const dia = new Date(d);
+      const mismo = dia.getTime() === d0.getTime();
+      const ultimo = dia.getTime() === dz.getTime();
+      if (!mismo && !ultimo && dia.getDay() === 0) continue;
+      const w = this.ventanaDia(dia);
+      let a = mismo ? desde : new Date(dia.getTime() + w[0] * 60000);
+      let z = ultimo ? hasta : new Date(dia.getTime() + Math.min(w[1], 1439) * 60000);
+      if (!mismo && ultimo && hasta < a) continue;
+      if (mismo && !ultimo && z < a) z = new Date(Math.min(dia.getTime() + 1439 * 60000, a.getTime() + 60000));
+      if (z - a < 60000) continue;
+      if (z - a > 16 * 3600000) z = new Date(a.getTime() + 16 * 3600000);
+      if (this.registrarTramo(e, a, z, e.motivoPausa, avance, e.maquina, true)) n++;
+    }
+    return n;
+  },
   ultimoAvance(ot) {
     const q = Cola.mios().filter(x => x.datos.ot === ot).pop();
     if (q) return q.datos.avance;
@@ -98,12 +132,15 @@ const Crono = {
       $('#crFin').onclick = () => this.modalParada('fin');
     } else {
       $('#crReanudar').onclick = () => {
-        this.guardar({ estado: 'corriendo', ot: e.ot, paso: e.paso || '', maquina: e.maquina, lugar: e.lugar, inicio: new Date().toISOString() });
-        toast('Trabajo reanudado', 'ok', 2000);
+        const ahora = new Date();
+        const n = this.registrarParada(e, ahora);
+        this.guardar({ estado: 'corriendo', ot: e.ot, paso: e.paso || '', maquina: e.maquina, lugar: e.lugar, inicio: ahora.toISOString() });
+        toast('Trabajo reanudado' + (n ? ' · parada registrada (' + e.motivoPausa + ')' : ''), 'ok', 3000);
+        VTrabajo.listas();
         this.montar(this.cont);
       };
       $('#crCambiar').onclick = () => this.modalOtraOT(e);
-      $('#crSalir').onclick = () => { this.guardar({ estado: '' }); toast('Jornada terminada', 'ok', 2500); this.montar(this.cont); };
+      $('#crSalir').onclick = () => { const n = this.registrarParada(e, new Date()); this.guardar({ estado: '' }); toast('Jornada terminada' + (n ? ' · parada registrada' : ''), 'ok', 2500); this.montar(this.cont); };
     }
   },
 
@@ -113,12 +150,17 @@ const Crono = {
     const ahora = new Date();
     const largo = ahora - ini > 16 * 3600000;
     const finDef = largo ? new Date(ini.getTime() + 8 * 3600000) : ahora;
-    const tipos = modo === 'pausa' ? ['Incidencia', 'Laboral', 'Reinicio'] : modo === 'fin' ? ['Finalización', 'Laboral'] : null;
-    const motivos = this.motivosPor(tipos);
+    const conPausa = !!this.motivoPausa();
+    const todos = App.M.form.motivos;
+    const esPausa = m => Datos.clave(m.motivo) === 'pausa';
+    const motivos = !conPausa ? this.motivosPor(modo === 'pausa' ? ['Incidencia', 'Laboral', 'Reinicio'] : modo === 'fin' ? ['Finalización', 'Laboral'] : null)
+      : modo === 'pausa' ? todos.filter(m => m.computo === 'Parada' || m.computo === 'Demora de tercero')
+      : modo === 'fin' ? todos.filter(m => m.computo === 'Trabajo' && !esPausa(m))
+      : todos.filter(m => m.computo === 'Trabajo');
     const oAct = this.ot(e.ot);
     const quedanOtros = e.paso && oAct && (oAct.pasos || []).some(z => z.id !== e.paso && z.estado !== 'Terminado');
     const mPaso = motivos.find(m => /^pasoterm/.test(Datos.clave(m.motivo)));
-    const pre = modo === 'fin' ? ((quedanOtros && mPaso) || motivos.find(m => m.tipo === 'Finalización') || motivos[0]) : modo === 'cambiar' ? (mPaso || motivos[0]) : null;
+    const pre = modo === 'fin' ? ((quedanOtros && mPaso) || motivos.find(m => m.tipo === 'Finalización') || motivos[0]) : modo === 'cambiar' ? (motivos.find(esPausa) || mPaso || motivos[0]) : null;
     const pxAct = oAct && e.paso ? (oAct.pasos || []).find(z => z.id === e.paso) : null;
     const grupos = {};
     motivos.forEach(m => { (grupos[m.tipo] = grupos[m.tipo] || []).push(m.motivo); });
@@ -127,9 +169,12 @@ const Crono = {
       (largo ? '<p class="txt-mal">El cronómetro quedó corriendo más de 16 horas. Corregí la hora real de fin.</p>' : '') +
       (pxAct ? '<p class="pz-tip">«Paso terminado» cierra tu paso; «Trabajo Finalizado» indica que terminaste lo que pide la OT. La OT la cierra el encargado.</p>' : '') +
       '<form id="fParada" class="form" novalidate>' +
-      '<div class="campo-f ancho"><span>Motivo</span>' + Object.keys(grupos).map(g => '<div class="mot-g"><small>' + esc(g) + '</small><div class="chips" data-campo="motivo">' + grupos[g].map(m => '<button type="button" data-v="' + esc(m) + '" class="' + (pre && pre.motivo === m ? 'on' : '') + '">' + esc(m) + '</button>').join('') + '</div></div>').join('') + '</div>' +
+      (modo === 'pausa' && conPausa ? '<p class="pz-tip">Lo trabajado hasta ahora se guarda como trabajo. El tiempo de la parada se registra al reanudar, desde esta hora hasta que vuelvas.</p>' : '') +
+      (modo === 'cambiar' && conPausa ? '<p class="pz-tip">Cambiar de OT no cuenta como parada: lo trabajado se guarda con «Pausa» salvo que hayas terminado el paso o el trabajo.</p>' : '') +
+      '<div class="campo-f ancho"><span>' + (modo === 'pausa' && conPausa ? 'Motivo de la parada' : 'Motivo') + '</span>' + Object.keys(grupos).map(g => '<div class="mot-g"><small>' + esc(g) + '</small><div class="chips" data-campo="motivo">' + grupos[g].map(m => '<button type="button" data-v="' + esc(m) + '" class="' + (pre && pre.motivo === m ? 'on' : '') + '">' + esc(m) + '</button>').join('') + '</div></div>').join('') + '</div>' +
       '<label class="campo-f ancho"><span>¿Qué hiciste en este tramo?</span><textarea id="pTxt" rows="3" maxlength="500" required></textarea>' +
         (this.ultimoAvance(e.ot) ? '<button type="button" class="btn ghost sm" id="pRep">Usar el último avance: «' + esc(this.ultimoAvance(e.ot).slice(0, 40)) + '…»</button>' : '') + '</label>' +
+      (modo === 'pausa' && conPausa ? '<label class="campo-f ancho"><span>Detalle de la parada (opcional)</span><input id="pDet" maxlength="200" placeholder="Ej.: se espera correa de repuesto"></label>' : '') +
       '<div class="campo-f ancho"><span>Máquina usada</span>' + this.chips('pMaq', App.M.form.maquinas, e.maquina) + '</div>' +
       '<label class="campo-f"><span>Hora de fin</span><input type="time" id="pFin" value="' + this.hhmm(finDef) + '" required></label>' +
       (modo === 'cambiar' ? '<label class="campo-f ancho"><span>Nueva OT</span><select id="pOT">' + VTrabajo.opcionesOT(true) + '</select></label>' : '') +
@@ -154,9 +199,9 @@ const Crono = {
       if (fin > new Date(Date.now() + 60000)) { toast('La hora de fin no puede ser futura', 'warn'); return; }
       if (fin - ini > 16 * 3600000) { toast('El tramo no puede superar 16 horas', 'warn'); return; }
       const maq = this.elegido('pMaq', p) || e.maquina;
-      const ok = this.registrarTramo(e, ini, fin, motivo.v, txt, maq);
+      const ok = this.registrarTramo(e, ini, fin, modo === 'pausa' && conPausa ? this.motivoPausa() : motivo.v, txt, maq);
       Modal.cerrar();
-      if (modo === 'pausa') this.guardar({ estado: 'pausado', ot: e.ot, paso: e.paso || '', maquina: maq, lugar: e.lugar, pausaDesde: fin.toISOString(), motivoPausa: motivo.v });
+      if (modo === 'pausa') this.guardar({ estado: 'pausado', ot: e.ot, paso: e.paso || '', maquina: maq, lugar: e.lugar, pausaDesde: fin.toISOString(), motivoPausa: motivo.v, detallePausa: $('#pDet', p) ? $('#pDet', p).value.trim() : '' });
       else if (modo === 'cambiar') this.guardar({ estado: 'corriendo', ot: nueva, paso: (Datos.pasoSugerido(this.ot(nueva), Sesion.p.operario) || {}).id || '', maquina: maq, lugar: e.lugar, inicio: fin.toISOString() });
       else this.guardar({ estado: '' });
       if (ok) toast(modo === 'cambiar' ? 'Tramo guardado. Ahora en ' + nueva : 'Tramo guardado', 'ok', 3000);
@@ -179,14 +224,16 @@ const Crono = {
       ev.preventDefault();
       const ot = $('#oOT', p).value;
       if (!ot) { toast('Elegí la OT', 'warn'); return; }
-      this.guardar({ estado: 'corriendo', ot, paso: $('#oPaso', p) ? $('#oPaso', p).value : '', maquina: this.elegido('oMaq', p) || e.maquina, lugar: e.lugar, inicio: new Date().toISOString() });
+      const ahora = new Date();
+      if (e.estado === 'pausado') this.registrarParada(e, ahora);
+      this.guardar({ estado: 'corriendo', ot, paso: $('#oPaso', p) ? $('#oPaso', p).value : '', maquina: this.elegido('oMaq', p) || e.maquina, lugar: e.lugar, inicio: ahora.toISOString() });
       Modal.cerrar();
       this.montar(this.cont);
     };
   },
 
-  registrarTramo(e, ini, fin, motivo, avance, maquina) {
-    if (fin - ini < 60000) { toast('El tramo duró menos de un minuto: no se registra', 'warn', 4000); return false; }
+  registrarTramo(e, ini, fin, motivo, avance, maquina, silencioso) {
+    if (fin - ini < 60000) { if (!silencioso) toast('El tramo duró menos de un minuto: no se registra', 'warn', 4000); return false; }
     const datos = { ot: e.ot, paso: e.paso || '', fecha: isoDia(ini), ini: this.hhmm(ini), fin: this.hhmm(fin), maquina: maquina, lugar: e.lugar, motivo: motivo, avance: avance, origen: 'cronometro' };
     Cola.agregar('registrarAvance', datos, e.ot + ' · ' + fmtFC(ini) + ' ' + datos.ini + '–' + datos.fin + ' · ' + motivo);
     almacen.set('tcmp-ult-avance', Object.assign(almacen.get('tcmp-ult-avance', {}), { maquina: maquina, lugar: e.lugar }));

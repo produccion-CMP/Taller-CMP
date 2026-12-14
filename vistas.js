@@ -162,7 +162,7 @@ const VResumen = {
       { t: 'OT abiertas', v: k.abiertas, f: fmt0, s: k.criticasAbiertas ? '<b class="txt-mal">' + k.criticasAbiertas + ' de criticidad alta</b>' : 'Ninguna de criticidad alta', d: '<span class="delta neutro">estado actual</span>' },
       { t: 'Antigüedad del backlog', v: k.antiguedad, f: x => x == null ? '–' : fmt0(x) + ' d', s: k.antiguedadMax != null ? 'máx. ' + k.antiguedadMax + ' días' : 'Sin OT abiertas', d: '<span class="delta neutro">promedio de días que llevan abiertas, desde su fecha programada</span>', ayuda: 'Toma las OT que todavía no se entregaron (pendientes, en curso y no entregadas) y calcula cuántos días pasaron desde su fecha programada hasta hoy. Muestra el promedio y el máximo. Cuanto más alto, más atrasado está el trabajo pendiente.' },
       { t: 'Horas-hombre', v: k.hh, f: x => fmt0(x) + ' h', s: k.tramos + ' tramos registrados', d: deltaChip(k.hh, kp && kp.hh, 0, x => fmt0(x) + ' h') },
-      { t: 'Paradas por incidencia', v: k.pctIncidencias, f: fmtPct, s: k.incidencias + ' de ' + k.paradas + ' paradas', d: deltaChip(k.pctIncidencias, kp && kp.pctIncidencias, -1, x => fmt0(x * 100) + ' pts'), ayuda: 'Porcentaje de las paradas (sin contar «Trabajo Finalizado», «Paso terminado» ni «Fin de jornada») que se debieron a una incidencia: avería, interrupción, falta de insumos o repuestos, etc.' }
+      { t: 'Tiempo perdido en paradas', v: k.hParada, f: x => fmt0(x) + ' h', s: fmtPct(k.pctParada || 0) + ' de las horas-hombre · ' + k.paradas + ' registros', d: deltaChip(k.pctParada, kp && kp.pctParada, -1, x => fmt0(x * 100) + ' pts'), ayuda: 'Horas de los tramos registrados con un motivo de parada (avería, interrupción, sin insumos, sin repuesto, trabajos del turno, mantenimiento). No incluye cambiar de OT ni la demora de terceros, que se muestra aparte.' }
     ];
     const cont = $('#kpis');
     if (!cont.children.length) {
@@ -281,11 +281,11 @@ const VEquipo = {
     $('#app').innerHTML =
       '<div class="grid g2">' +
         tarjeta(0, '', 'OT por operario', 'Estado de las OT asignadas · al final, días promedio de entrega de las finalizadas', lienzo('cOpEst', 300)) +
-        tarjeta(1, '', 'Horas-hombre por operario', 'Horas efectivas vs tiempo perdido (tramos de pérdida y espera hasta retomar)', lienzo('cOper', 300) + '<p class="nota" id="notaPerd"></p>') +
+        tarjeta(1, '', 'Horas-hombre por operario', 'Trabajo efectivo vs horas en paradas registradas', lienzo('cOper', 300) + '<p class="nota" id="notaPerd"></p>') +
       '</div>' +
       tarjeta(2, 'hud', 'Mantenimiento de máquinas-herramienta', 'Horas de uso desde el último mantenimiento contra el límite definido · no depende de los filtros', '<div id="mantGrid" class="mant-grid"></div>') +
       '<div class="grid g2">' +
-        tarjeta(3, '', 'Motivos de parada', 'Sin «Trabajo Finalizado», «Paso terminado» ni «Fin de jornada» · cantidad, % y horas perdidas', lienzo('cMot', 300) + '<div class="ley-motivos" id="leyMot"></div>') +
+        tarjeta(3, '', 'Motivos de parada', 'Horas registradas en parada por motivo · % del tiempo en paradas y cantidad de registros', lienzo('cMot', 300) + '<div class="ley-motivos" id="leyMot"></div>') +
         tarjeta(4, '', 'Lectura de paradas', '', '<div id="lecturaMot" class="lectura"></div>') +
       '</div>';
   },
@@ -311,56 +311,54 @@ const VEquipo = {
       onClick: op => Filtros.alternar('operario', op)
     });
 
-    const perd = Datos.perdidasIncidencia(regs, M.registros, M.jornadas);
-    const opsH = Array.from(Datos.sumaPor(regs, 'operario', x => x.horas).entries()).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    const perd = Datos.perdidasIncidencia(regs);
+    const opsH = Array.from(Datos.sumaPor(regs, 'operario', x => x.hh).entries()).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).map(x => x[0]);
     const efec = opsH.map(op => regs.filter(x => x.operario === op).reduce((s, x) => s + x.efectivas, 0));
-    const ptr = opsH.map(op => (perd.get(op) || { tramo: 0 }).tramo);
-    const pes = opsH.map(op => (perd.get(op) || { espera: 0 }).espera);
+    const ppa = opsH.map(op => regs.filter(x => x.operario === op && x.perdida).reduce((s, x) => s + x.horas, 0));
     Graficos.render('oper', $('#cOper'), 'apilado', {
       etiquetas: opsH,
-      series: [{ nombre: 'Efectivas', color: T.serie[0], valores: efec }, { nombre: 'Tramos de pérdida', color: T.motivo.Incidencia, valores: ptr }, { nombre: 'Espera hasta retomar', color: T.serie[3], valores: pes }],
-      etiquetaFin: j => { const t = efec[j] + ptr[j] + pes[j]; return fmt0(t) + ' h' + (ptr[j] + pes[j] >= 0.1 ? ' · ' + fmtPct((ptr[j] + pes[j]) / t) + ' perdido' : ''); },
+      series: [{ nombre: 'Trabajo efectivo', color: T.serie[0], valores: efec }, { nombre: 'En paradas', color: T.motivo.Incidencia, valores: ppa }],
+      etiquetaFin: j => { const t = efec[j] + ppa[j]; return fmt0(t) + ' h' + (ppa[j] >= 0.1 ? ' · ' + fmtPct(ppa[j] / t) + ' en paradas' : ''); },
       etiquetaSeg: (i, j, v) => fmt0(v) + ' h',
       formatoTip: dp => fmtH(dp.parsed.x),
-      extraTip: dp => { const j = dp.dataIndex; const x = perd.get(opsH[j]); return 'Total ' + fmtH(efec[j] + ptr[j] + pes[j]) + ' = efectivas ' + fmtH(efec[j]) + ' + tramos de pérdida ' + fmtH(ptr[j]) + ' + espera ' + fmtH(pes[j]) + (x ? '<br>' + x.medidas + ' pérdidas medidas' + (x.sinReanudar ? ' · ' + x.sinReanudar + ' cortes sin retomar (no suman)' : '') : ''); },
+      extraTip: dp => { const j = dp.dataIndex; const x = perd.get(opsH[j]); return 'Total ' + fmtH(efec[j] + ppa[j]) + ' = trabajo ' + fmtH(efec[j]) + ' + paradas ' + fmtH(ppa[j]) + (x ? '<br>' + x.medidas + ' tramos de parada' : ''); },
       onClick: op => Filtros.alternar('operario', op)
     });
-    let tm = 0;
-    let ts = 0;
-    let ht = 0;
-    let he = 0;
-    perd.forEach(x => { tm += x.medidas; ts += x.sinReanudar; ht += x.tramo; he += x.espera; });
-    const notaExt = ext.length ? ' <b>Tercero</b> (trabajo externo): ' + ext.length + ' tramos, ' + fmt1(ext.reduce((a, x) => a + x.horas, 0)) + ' h, no se cuentan en las métricas del taller.' : '';
-    $('#notaPerd').innerHTML = ((tm + ts) ? '<b>Tramos de pérdida</b> (' + fmt1(ht) + ' h): horas de tramos con motivos que ya son tiempo perdido (sin insumos, sin repuesto, avería, mantenimiento). <b>Espera hasta retomar</b> (' + fmt1(he) + ' h): desde que la OT se corta por otro motivo hasta que el mismo operario la retoma, contando solo su horario de trabajo de cada día; tras «Fin de jornada» cuenta solo si al día siguiente empezó con otra OT. ' + (ts ? ts + ' cortes no se retomaron y no suman. ' : '') + 'Se configura por motivo en Admin › Catálogos.' : 'Sin pérdidas en el período.') + notaExt;
+    const hP = ppa.reduce((a, x) => a + x, 0);
+    const dem = regs.filter(x => x.demora);
+    const hD = dem.reduce((a, x) => a + x.horas, 0);
+    const notaExt = ext.length ? ' <b>Operario «Tercero»</b>: ' + ext.length + ' tramos, ' + fmt1(ext.reduce((a, x) => a + x.horas, 0)) + ' h, fuera de las métricas del taller.' : '';
+    $('#notaPerd').innerHTML = '<b>En paradas</b> (' + fmt1(hP) + ' h): tramos registrados con un motivo de parada (avería, interrupción, sin insumos, sin repuesto, trabajos del turno, mantenimiento), que ya indican cuánto duró la parada. Cambiar de OT no cuenta como parada.' +
+      (dem.length ? ' <b>Demora de terceros</b>: ' + dem.length + ' registros, ' + fmt1(hD) + ' h; se muestran aparte y no suman a las horas-hombre.' : '') + notaExt + ' Se configura por motivo en Admin › Catálogos.';
 
     this.mantenimiento();
 
     const paradas = regs.filter(Datos.esParada);
-    const mot = Array.from(Datos.sumaPor(paradas, 'motivo').entries()).sort((a, b) => b[1] - a[1]);
+    const hPorMot = Datos.sumaPor(paradas, 'motivo', x => x.horas);
+    const nPorMot = Datos.sumaPor(paradas, 'motivo');
+    const mot = Array.from(hPorMot.entries()).sort((a, b) => b[1] - a[1]);
     const tipoDe = new Map(paradas.map(x => [x.motivo, x.tipoMotivo]));
-    const hPorMot = (perd.eventos || []).reduce((m, e) => m.set(e.motivo, (m.get(e.motivo) || 0) + e.horas), new Map());
     const n = paradas.length;
+    const hT = mot.reduce((a, x) => a + x[1], 0);
     let acum = 0;
-    const acumulado = mot.map(x => (acum += x[1]) / (n || 1));
+    const acumulado = mot.map(x => (acum += x[1]) / (hT || 1));
     Graficos.render('mot', $('#cMot'), 'barrasH', {
       etiquetas: mot.map(x => x[0]), valores: mot.map(x => x[1]), colores: mot.map(x => T.motivo[tipoDe.get(x[0])] || T.motivo.Otro),
-      serie: 'Paradas', etiqueta: i => fmt0(mot[i][1]) + ' · ' + fmtPct(n ? mot[i][1] / n : 0) + (hPorMot.get(mot[i][0]) >= 0.05 ? ' · ' + fmt1(hPorMot.get(mot[i][0])) + ' h' : ''),
-      formatoTip: dp => fmt0(dp.parsed.x) + ' paradas',
-      extraTip: dp => 'Tipo: ' + esc(tipoDe.get(mot[dp.dataIndex][0]) || '–') + '<br>Tiempo perdido: ' + fmtH(hPorMot.get(mot[dp.dataIndex][0]) || 0) + '<br>Acumulado: ' + fmtPct(acumulado[dp.dataIndex])
+      serie: 'Horas en parada', etiqueta: i => fmt1(mot[i][1]) + ' h · ' + fmtPct(hT ? mot[i][1] / hT : 0) + ' · ' + fmt0(nPorMot.get(mot[i][0])) + (nPorMot.get(mot[i][0]) === 1 ? ' reg.' : ' regs.'),
+      formatoTip: dp => fmtH(dp.parsed.x),
+      extraTip: dp => 'Tipo: ' + esc(tipoDe.get(mot[dp.dataIndex][0]) || '–') + '<br>Registros: ' + fmt0(nPorMot.get(mot[dp.dataIndex][0])) + '<br>Acumulado: ' + fmtPct(acumulado[dp.dataIndex])
     });
     const tiposMot = Array.from(new Set(mot.map(x => tipoDe.get(x[0])))).filter(Boolean);
     $('#leyMot').innerHTML = tiposMot.map(tp => chip(tp, T.motivo[tp] || T.motivo.Otro)).join('');
-    const inc = paradas.filter(x => x.tipoMotivo === 'Incidencia');
-    const porMotInc = Array.from(Datos.sumaPor(inc, 'motivo').entries()).sort((a, b) => b[1] - a[1]);
-    const porOpInc = Array.from(Datos.sumaPor(inc, 'operario').entries()).sort((a, b) => b[1] - a[1]);
-    const fin = regs.length - n;
+    const hhTot = regs.reduce((a, x) => a + x.hh, 0);
+    const porOp = Array.from(Datos.sumaPor(paradas, 'operario', x => x.horas).entries()).sort((a, b) => b[1] - a[1]);
+    const demPorMot = Array.from(Datos.sumaPor(dem, 'motivo', x => x.horas).entries());
     $('#lecturaMot').innerHTML = n ? (
-      '<div class="lect-num"><b class="num">' + fmtPct(inc.length / n) + '</b><span>de las paradas fueron por una <b>incidencia</b> (' + inc.length + ' de ' + n + ')</span></div>' +
-      (porMotInc.length ? '<p>Principal: <b>' + esc(porMotInc[0][0]) + '</b> con ' + porMotInc[0][1] + ' paradas (' + fmtPct(porMotInc[0][1] / inc.length) + ' de las incidencias).</p>' : '') +
-      (porOpInc.length ? '<p>Operario más afectado: <b>' + esc(porOpInc[0][0]) + '</b> (' + porOpInc[0][1] + ' paradas).</p>' : '') +
-      (() => { const no = Array.from(Datos.sumaPor(regs.filter(x => x.motivo && !Datos.esParada(x)), 'motivo').entries()); return no.length ? '<p class="faint">No cuentan como parada: ' + no.map(x => fmt0(x[1]) + ' «' + esc(x[0]) + '»').join(', ') + '.</p>' : ''; })() +
-      (() => { const ev = (perd.eventos || []); const pm = Array.from(ev.reduce((m, e) => m.set(e.motivo, (m.get(e.motivo) || 0) + e.horas), new Map()).entries()).sort((a, b) => b[1] - a[1]); return pm.length ? '<p>Tiempo perdido por motivo: ' + pm.slice(0, 4).map(x => '<b>' + esc(x[0]) + '</b> ' + fmt1(x[1]) + ' h').join(' · ') + '.</p>' : ''; })()
-    ) : vacio();
+      '<div class="lect-num"><b class="num">' + fmt1(hT) + ' h</b><span>en paradas · <b>' + fmtPct(hhTot ? hT / hhTot : 0) + '</b> de las horas-hombre registradas (' + n + ' registros)</span></div>' +
+      (mot.length ? '<p>Principal: <b>' + esc(mot[0][0]) + '</b> con ' + fmt1(mot[0][1]) + ' h (' + fmtPct(mot[0][1] / hT) + ' del tiempo en paradas).</p>' : '') +
+      (porOp.length ? '<p>Operario con más horas en parada: <b>' + esc(porOp[0][0]) + '</b> (' + fmt1(porOp[0][1]) + ' h).</p>' : '') +
+      (demPorMot.length ? '<p>Demora de terceros (aparte): ' + demPorMot.map(x => '<b>' + esc(x[0]) + '</b> ' + fmt1(x[1]) + ' h').join(' · ') + '.</p>' : '')
+    ) : vacio('Sin paradas registradas en el período');
   },
   mantenimiento() {
     const M = App.M;

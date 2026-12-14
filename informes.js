@@ -60,11 +60,12 @@ const Informes = (() => {
     const lug = Array.from(Datos.sumaPor(ots, 'lugar').entries()).sort((a, b) => b[1] - a[1]);
     const opsE = Array.from(Datos.sumaPor(ots.filter(o => o.operario && !Datos.esTercero(o.operario)), 'operario').entries()).sort((a, b) => b[1] - a[1]).map(x => x[0]);
     const promE = opsE.map(o2 => { const d = ots.filter(o => o.operario === o2).map(Datos.diasEntrega).filter(x => x != null); return d.length ? d.reduce((s2, x) => s2 + x, 0) / d.length : null; });
-    const perd = Datos.perdidasIncidencia(regs, M.registros, M.jornadas);
+    const perd = Datos.perdidasIncidencia(regs);
     const top = Array.from(Datos.sumaPor(regs, 'ot', x => x.horas).entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
-    const op = Array.from(Datos.sumaPor(regs, 'operario', x => x.horas).entries()).sort((a, b) => b[1] - a[1]);
+    const op = Array.from(Datos.sumaPor(regs, 'operario', x => x.hh).entries()).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
     const paradas = regs.filter(Datos.esParada);
-    const mot = Array.from(Datos.sumaPor(paradas, 'motivo').entries()).sort((a, b) => b[1] - a[1]);
+    const mot = Array.from(Datos.sumaPor(paradas, 'motivo', x => x.horas).entries()).sort((a, b) => b[1] - a[1]);
+    const hMot = mot.reduce((a, x) => a + x[1], 0);
     const tipoMot = new Map(regs.map(x => [x.motivo, x.tipoMotivo]));
     return {
       ots, regs, totH,
@@ -75,8 +76,8 @@ const Informes = (() => {
       lugar: ['dona', { etiquetas: lug.map(x => x[0]), valores: lug.map(x => x[1]), colores: lug.map((x, i) => [T.serie[0], T.serie[1], T.serie[4], T.serie[3]][i] || T.motivo.Otro) }, 260, lug],
       opEstado: ['apilado', { etiquetas: opsE, series: Datos.ESTADOS.filter(e => ots.some(o => o.estado === e)).map(e => ({ nombre: e, color: T.estado[e], valores: opsE.map(o2 => ots.filter(o => o.operario === o2 && o.estado === e).length) })), etiquetaFin: j => promE[j] == null ? '' : 'x̄ ' + fmt1(promE[j]) + ' d' }, 300],
       top: ['barrasH', { etiquetas: top.map(x => x[0]), valores: top.map(x => x[1]), colores: top.map(x => { const o = otMap.get(x[0]); return Graficos.colorGrupo(o ? o.grupo : 'Agro', T); }), etiqueta: i => fmt0(top[i][1]) + ' h · ' + fmtPct(totH ? top[i][1] / totH : 0) }, 320],
-      operarios: ['apilado', { etiquetas: op.map(x => x[0]), series: [{ nombre: 'Efectivas', color: T.serie[0], valores: op.map(x => regs.filter(r => r.operario === x[0]).reduce((t, r) => t + r.efectivas, 0)) }, { nombre: 'Tramos de pérdida', color: T.motivo.Incidencia, valores: op.map(x => (perd.get(x[0]) || { tramo: 0 }).tramo) }, { nombre: 'Espera hasta retomar', color: T.serie[3], valores: op.map(x => (perd.get(x[0]) || { espera: 0 }).espera) }], etiquetaSeg: (i, j, v) => fmt0(v) + ' h', etiquetaFin: j => fmt0(op[j][1]) + ' h' }, 300],
-      motivos: ['barrasH', { etiquetas: mot.map(x => x[0]), valores: mot.map(x => x[1]), colores: mot.map(x => T.motivo[tipoMot.get(x[0])] || T.motivo.Otro), etiqueta: i => fmt0(mot[i][1]) + ' · ' + fmtPct(paradas.length ? mot[i][1] / paradas.length : 0) }, 320],
+      operarios: ['apilado', { etiquetas: op.map(x => x[0]), series: [{ nombre: 'Trabajo efectivo', color: T.serie[0], valores: op.map(x => regs.filter(r => r.operario === x[0]).reduce((t, r) => t + r.efectivas, 0)) }, { nombre: 'En paradas', color: T.motivo.Incidencia, valores: op.map(x => (perd.get(x[0]) || { tramo: 0 }).tramo) }], etiquetaSeg: (i, j, v) => fmt0(v) + ' h', etiquetaFin: j => fmt0(regs.filter(r => r.operario === op[j][0]).reduce((t, r) => t + r.hh, 0)) + ' h' }, 300],
+      motivos: ['barrasH', { etiquetas: mot.map(x => x[0]), valores: mot.map(x => x[1]), colores: mot.map(x => T.motivo[tipoMot.get(x[0])] || T.motivo.Otro), etiqueta: i => fmt1(mot[i][1]) + ' h · ' + fmtPct(hMot ? mot[i][1] / hMot : 0) }, 320],
       paradas,
       tipoMot, topIds: top.map(x => x[0]), otMap
     };
@@ -106,7 +107,7 @@ const Informes = (() => {
       switch (s) {
         case 'kpis': {
           const c = [['OT del período', fmt0(k.total)], ['Cumplimiento', fmtPct(k.cumplimiento)], ['OT abiertas', fmt0(k.abiertas) + (k.criticasAbiertas ? ' (' + k.criticasAbiertas + ' alta)' : '')],
-            ['Antigüedad backlog', k.antiguedad == null ? '–' : fmt0(k.antiguedad) + ' d'], ['Horas-hombre', fmt0(k.hh) + ' h'], ['Paradas por incidencia', fmtPct(k.pctIncidencias)]];
+            ['Antigüedad backlog', k.antiguedad == null ? '–' : fmt0(k.antiguedad) + ' d'], ['Horas-hombre', fmt0(k.hh) + ' h'], ['Tiempo en paradas', fmt0(k.hParada) + ' h · ' + fmtPct(k.pctParada || 0)]];
           h += secc('Indicadores clave') + '<table style="width:100%;border-collapse:separate;border-spacing:6px;"><tr>' + c.slice(0, 3).map(x => '<td style="' + S.kpi + '"><div style="' + S.kpiT + '">' + x[0] + '</div><div style="' + S.kpiV + '">' + x[1] + '</div></td>').join('') + '</tr><tr>' +
             c.slice(3).map(x => '<td style="' + S.kpi + '"><div style="' + S.kpiT + '">' + x[0] + '</div><div style="' + S.kpiV + '">' + x[1] + '</div></td>').join('') + '</tr></table>';
           break;
@@ -152,7 +153,7 @@ const Informes = (() => {
           h += secc('Concentración de horas-hombre (top 8 OT)') + img('top', 'Top OT por horas') +
             tabla(['OT', 'Descripción', 'Equipo'], G.topIds.map(id => { const o = G.otMap.get(id); return [esc(id), esc(o ? o.desc : 'Sin maestro'), esc(o ? o.equipo : '')]; }));
           break;
-        case 'operarios': h += secc('Horas efectivas vs perdidas por incidencia') + img('operarios', 'Horas por operario') + '<p style="' + S.p + 'margin-top:6px;">Tramos de pérdida: horas de tramos cuyo motivo ya es tiempo perdido. Espera hasta retomar: desde que la OT se corta hasta que el mismo operario la retoma, solo en su horario de cada día.</p>'; break;
+        case 'operarios': h += secc('Horas-hombre: trabajo efectivo vs paradas') + img('operarios', 'Horas por operario') + '<p style="' + S.p + 'margin-top:6px;">En paradas: horas de los tramos registrados con un motivo de parada (avería, interrupción, sin insumos, sin repuesto, trabajos del turno, mantenimiento).</p>'; break;
         case 'maquinas': {
           const conf = new Map(M.mantenimiento.map(x => [x.maquina, x]));
           const maqs = (M.competencias.maquinas.length ? M.competencias.maquinas : M.form.maquinas).filter(m => Datos.clave(m) !== 'ninguna');
@@ -167,7 +168,7 @@ const Informes = (() => {
         case 'motivos': {
           const inc = G.paradas.filter(x => x.tipoMotivo === 'Incidencia').length;
           h += secc('Motivos de parada') + img('motivos', 'Motivos de parada') +
-            '<p style="font-size:12px;margin:6px 0;">' + fmtPct(G.paradas.length ? inc / G.paradas.length : 0) + ' de las paradas fueron por una incidencia (' + inc + ' de ' + G.paradas.length + '). No incluye «Trabajo Finalizado», «Paso terminado» ni «Fin de jornada».</p>';
+            '<p style="font-size:12px;margin:6px 0;">Horas registradas en parada: ' + fmt1(G.paradas.reduce((a, x) => a + x.horas, 0)) + ' h en ' + G.paradas.length + ' registros (' + inc + ' por incidencias). Cambiar de OT no cuenta como parada; la demora de terceros se informa aparte (' + fmt1(G.regs.filter(x => x.demora).reduce((a, x) => a + x.horas, 0)) + ' h).</p>';
           break;
         }
         case 'competencias': {
