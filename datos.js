@@ -8,11 +8,12 @@ const Datos = (() => {
   const ESTADOS = ['Entregado', 'En curso', 'Pendiente', 'No entregado'];
   const CRITICIDADES = ['Alta', 'Media', 'Baja'];
   const ESTADOS_PASO = ['Pendiente', 'En curso', 'Terminado'];
-  const COMPUTOS = ['Trabajo', 'Parada', 'Demora de tercero'];
+  const COMPUTOS = ['Trabajo', 'Trabajo fuera de OT', 'Parada', 'Demora de tercero'];
   function computoDefecto(motivo, tipo) {
     const k = clave(motivo);
     if (clave(tipo) === 'finalizacion' || /^trabajofinalizado|^pasoterm|^findejornada|^pausa$/.test(k)) return 'Trabajo';
     if (/^trabajodetercero/.test(k)) return 'Demora de tercero';
+    if (/^trabajosdelturno/.test(k)) return 'Trabajo fuera de OT';
     return 'Parada';
   }
   const esParada = r => r.computo === 'Parada';
@@ -201,7 +202,9 @@ const Datos = (() => {
         r.externo = clave(r.operario) === 'tercero';
         r.perdida = r.computo === 'Parada';
         r.demora = r.computo === 'Demora de tercero';
+        r.turno = r.computo === 'Trabajo fuera de OT';
         r.efectivas = r.computo === 'Trabajo' ? horas : 0;
+        r.maqH = r.computo === 'Trabajo' || r.turno ? horas : 0;
         r.hh = r.demora ? 0 : horas;
         registros.push(r);
         if (o) {

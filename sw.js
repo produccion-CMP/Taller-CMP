@@ -1,5 +1,5 @@
-const VERSION = 'tcmp-v11';
-const BASE = ['./', 'index.html', 'app.css?v=11', 'config.js?v=11', 'core.js?v=11', 'datos.js?v=11', 'graficos.js?v=11', 'visuales.js?v=11', 'vistas.js?v=11', 'informes.js?v=11', 'cola.js?v=11', 'pasos.js?v=11', 'cronometro.js?v=11', 'trabajo.js?v=11', 'combo.js?v=11', 'ordenes.js?v=11', 'docot.js?v=11', 'admin.js?v=11', 'app.js?v=11', 'logo-cmp.png', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest'];
+const VERSION = 'tcmp-v12';
+const BASE = ['./', 'index.html', 'app.css?v=12', 'config.js?v=12', 'core.js?v=12', 'datos.js?v=12', 'graficos.js?v=12', 'visuales.js?v=12', 'vistas.js?v=12', 'informes.js?v=12', 'cola.js?v=12', 'pasos.js?v=12', 'cronometro.js?v=12', 'trabajo.js?v=12', 'combo.js?v=12', 'ordenes.js?v=12', 'docot.js?v=12', 'admin.js?v=12', 'app.js?v=12', 'logo-cmp.png', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest'];
 const EXTERNOS = ['https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js'];
 
 self.addEventListener('install', e => {

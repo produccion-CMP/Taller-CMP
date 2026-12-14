@@ -154,7 +154,7 @@ const Crono = {
     const todos = App.M.form.motivos;
     const esPausa = m => Datos.clave(m.motivo) === 'pausa';
     const motivos = !conPausa ? this.motivosPor(modo === 'pausa' ? ['Incidencia', 'Laboral', 'Reinicio'] : modo === 'fin' ? ['Finalización', 'Laboral'] : null)
-      : modo === 'pausa' ? todos.filter(m => m.computo === 'Parada' || m.computo === 'Demora de tercero')
+      : modo === 'pausa' ? todos.filter(m => m.computo === 'Parada' || m.computo === 'Demora de tercero' || m.computo === 'Trabajo fuera de OT')
       : modo === 'fin' ? todos.filter(m => m.computo === 'Trabajo' && !esPausa(m))
       : todos.filter(m => m.computo === 'Trabajo');
     const oAct = this.ot(e.ot);
