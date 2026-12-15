@@ -212,20 +212,24 @@ const Crono = {
     const mPaso = motivos.find(m => /^pasoterm/.test(Datos.clave(m.motivo)));
     const pre = modo === 'fin' ? ((quedanOtros && mPaso) || motivos.find(m => m.tipo === 'Finalización') || motivos[0]) : modo === 'cambiar' ? (motivos.find(esPausa) || mPaso || motivos[0]) : null;
     const pxAct = oAct && e.paso ? (oAct.pasos || []).find(z => z.id === e.paso) : null;
-    const grupos = {};
+    let grupos = {};
     motivos.forEach(m => { (grupos[m.tipo] = grupos[m.tipo] || []).push(m.motivo); });
-    if (modo === 'pausa' && conPausa && App.M.justSinOT.length) grupos['Sin OT'] = App.M.justSinOT.slice();
+    const bloqueantes = JornadaUI.motivosGrupos().conOT;
+    if (modo === 'pausa' && conPausa) {
+      const interr = todos.filter(m => m.computo === 'Interrupción').map(m => m.motivo);
+      grupos = { 'Bloquea la OT (seguís con otra)': bloqueantes.slice(), 'Interrupción o ausencia (pausa)': interr.concat(App.M.justSinOT.filter(x => !interr.includes(x))) };
+    }
     const titulo = { pausa: 'Pausa / parada', fin: 'Finalizar tramo', cambiar: 'Cambiar de OT' }[modo];
     const p = Modal.abrir('<h2>' + titulo + '</h2><p class="muted">Tramo de <b>' + esc(e.ot) + '</b>' + (pxAct ? ' · paso ' + pxAct.etapa + ': <b>' + esc(pxAct.tarea) + '</b>' : '') + ' desde las ' + this.hhmm(ini) + ' (' + this.dur(ahora - ini) + ')</p>' +
       (largo ? '<p class="txt-mal">El cronómetro quedó corriendo más de 16 horas. Corregí la hora real de fin.</p>' : '') +
       (pxAct ? '<p class="pz-tip">«Paso terminado» cierra tu paso; «Trabajo Finalizado» indica que terminaste lo que pide la OT. La OT la cierra el encargado.</p>' : '') +
       '<form id="fParada" class="form" novalidate>' +
-      (modo === 'pausa' && conPausa ? '<p class="pz-tip">Lo trabajado hasta ahora se guarda como trabajo. El tiempo de la parada, desde esta hora hasta que reanudes, queda como justificación para que la valide el encargado.</p>' : '') +
+      (modo === 'pausa' && conPausa ? '<p class="pz-tip">Lo trabajado hasta ahora se guarda como trabajo. <b>Si falta algo para esta OT</b> (insumo, repuesto, máquina, tercero), la OT queda bloqueada y podés empezar otra: el bloqueo es de la OT, no tuyo. <b>Si te interrumpen o te ausentás</b>, el cronómetro queda en pausa y ese tiempo lo valida el encargado.</p>' : '') +
       (modo === 'cambiar' && conPausa ? '<p class="pz-tip">Cambiar de OT no cuenta como parada: lo trabajado se guarda con «Pausa» salvo que hayas terminado el paso o el trabajo.</p>' : '') +
       '<div class="campo-f ancho"><span>' + (modo === 'pausa' && conPausa ? 'Motivo de la parada' : 'Motivo') + '</span>' + Object.keys(grupos).map(g => '<div class="mot-g"><small>' + esc(g) + '</small><div class="chips" data-campo="motivo">' + grupos[g].map(m => '<button type="button" data-v="' + esc(m) + '" class="' + (pre && pre.motivo === m ? 'on' : '') + '">' + esc(m) + '</button>').join('') + '</div></div>').join('') + '</div>' +
       '<label class="campo-f ancho"><span>¿Qué hiciste en este tramo?</span><textarea id="pTxt" rows="3" maxlength="500" required></textarea>' +
         (this.ultimoAvance(e.ot) ? '<button type="button" class="btn ghost sm" id="pRep">Usar el último avance: «' + esc(this.ultimoAvance(e.ot).slice(0, 40)) + '…»</button>' : '') + '</label>' +
-      (modo === 'pausa' && conPausa ? '<label class="campo-f ancho"><span>Detalle de la parada (opcional)</span><input id="pDet" maxlength="200" placeholder="Ej.: se espera correa de repuesto"></label>' : '') +
+      (modo === 'pausa' && conPausa ? '<label class="campo-f ancho"><span>Qué falta o qué pasó</span><input id="pDet" maxlength="200" placeholder="Ej.: falta rodamiento 6205 · me pidieron cargar el camión"></label>' : '') +
       '<div class="campo-f ancho"><span>Máquina usada</span>' + this.chips('pMaq', App.M.form.maquinas, e.maquina) + '</div>' +
       '<label class="campo-f"><span>Hora de fin</span><input type="time" id="pFin" value="' + this.hhmm(finDef) + '" required></label>' +
       (modo === 'cambiar' ? '<label class="campo-f ancho"><span>Nueva OT</span><select id="pOT">' + VTrabajo.opcionesOT(true) + '</select></label>' : '') +
@@ -252,7 +256,18 @@ const Crono = {
       const maq = this.elegido('pMaq', p) || e.maquina;
       const ok = this.registrarTramo(e, ini, fin, modo === 'pausa' && conPausa ? this.motivoPausa() : motivo.v, txt, maq);
       Modal.cerrar();
-      if (modo === 'pausa') this.guardar({ estado: 'pausado', ot: e.ot, paso: e.paso || '', maquina: maq, lugar: e.lugar, pausaDesde: fin.toISOString(), motivoPausa: motivo.v, detallePausa: $('#pDet', p) ? $('#pDet', p).value.trim() : '' });
+      const det = $('#pDet', p) ? $('#pDet', p).value.trim() : '';
+      if (modo === 'pausa' && conPausa && bloqueantes.includes(motivo.v)) {
+        const hm = d => isoDia(d) + 'T' + this.hhmm(d);
+        Cola.agregar('bloquearOT', { ot: e.ot, motivo: motivo.v, desde: hm(fin), detalle: det }, 'Bloqueo ' + e.ot + ' · ' + motivo.v);
+        Cola.procesar();
+        this.guardar({ estado: '' });
+        toast(e.ot + ' quedó bloqueada por «' + motivo.v + '». Podés empezar otra OT.', 'ok', 4500);
+        VTrabajo.listas();
+        this.montar(this.cont);
+        return;
+      }
+      if (modo === 'pausa') this.guardar({ estado: 'pausado', ot: e.ot, paso: e.paso || '', maquina: maq, lugar: e.lugar, pausaDesde: fin.toISOString(), motivoPausa: motivo.v, detallePausa: det });
       else if (modo === 'cambiar') this.guardar({ estado: 'corriendo', ot: nueva, paso: (Datos.pasoSugerido(this.ot(nueva), Sesion.p.operario) || {}).id || '', maquina: maq, lugar: e.lugar, inicio: fin.toISOString() });
       else this.guardar({ estado: '' });
       if (ok) toast(modo === 'cambiar' ? 'Tramo guardado. Ahora en ' + nueva : 'Tramo guardado', 'ok', 3000);

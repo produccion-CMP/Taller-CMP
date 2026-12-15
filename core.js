@@ -92,7 +92,7 @@ const Sesion = {
 const Perfil = { publico: null, get actual() { return Sesion.p || this.publico; } };
 const puede = (...ks) => !!(Perfil.actual && ks.some(k => Perfil.actual.permisos.includes(k)));
 
-const ESCRITURAS = ['registrarAvance', 'cerrarOT', 'crearOT', 'editarOT', 'equipoGuardar', 'equipoEliminar', 'mantGuardar', 'sectorGuardar', 'tareaGuardar', 'tareaEliminar', 'maquinaGuardar', 'maquinaEliminar', 'operarioGuardar', 'competenciaGuardar', 'motivoGuardar', 'motivoEliminar', 'listaGuardar', 'materialGuardar', 'materialEliminar', 'catalogoLote', 'textosGuardar', 'filaCorregir', 'calidadOmitir', 'jornadaCerrar', 'justificar', 'justificacionValidar', 'extraValidar'];
+const ESCRITURAS = ['registrarAvance', 'cerrarOT', 'crearOT', 'editarOT', 'equipoGuardar', 'equipoEliminar', 'mantGuardar', 'sectorGuardar', 'tareaGuardar', 'tareaEliminar', 'maquinaGuardar', 'maquinaEliminar', 'operarioGuardar', 'competenciaGuardar', 'motivoGuardar', 'motivoEliminar', 'listaGuardar', 'materialGuardar', 'materialEliminar', 'catalogoLote', 'textosGuardar', 'filaCorregir', 'calidadOmitir', 'jornadaCerrar', 'justificar', 'justificacionValidar', 'extraValidar', 'bloquearOT', 'desbloquearOT'];
 
 const Hora = {
   desfase: 0,

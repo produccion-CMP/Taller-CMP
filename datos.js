@@ -8,11 +8,12 @@ const Datos = (() => {
   const ESTADOS = ['Entregado', 'En curso', 'Pendiente', 'No entregado'];
   const CRITICIDADES = ['Alta', 'Media', 'Baja'];
   const ESTADOS_PASO = ['Pendiente', 'En curso', 'Terminado'];
-  const COMPUTOS = ['Trabajo', 'Parada', 'Demora de tercero'];
+  const COMPUTOS = ['Trabajo', 'Parada', 'Demora de tercero', 'Interrupción'];
   function computoDefecto(motivo, tipo) {
     const k = clave(motivo);
     if (clave(tipo) === 'finalizacion' || /^trabajofinalizado|^pasoterm|^findejornada|^pausa$/.test(k)) return 'Trabajo';
     if (/^trabajodetercero/.test(k)) return 'Demora de tercero';
+    if (/^interrupcion|^tareaasignadaporeldueno/.test(k)) return 'Interrupción';
     return 'Parada';
   }
   const esParada = r => r.computo === 'Parada';
@@ -220,6 +221,7 @@ const Datos = (() => {
         r.externo = clave(r.operario) === 'tercero';
         r.perdida = r.computo === 'Parada';
         r.demora = r.computo === 'Demora de tercero';
+        r.interrupcion = r.computo === 'Interrupción';
         r.efectivas = r.computo === 'Trabajo' ? horas : 0;
         r.maqH = r.computo === 'Trabajo' ? horas : 0;
         r.hh = r.demora ? 0 : horas;
@@ -372,8 +374,8 @@ const Datos = (() => {
 
     return {
       ots, registros, cierres, competencias, calidad, omitidos: new Map((crudo.omitidos || []).map(x => [x[0], { motivo: x[1], usuario: x[2], fecha: x[3] }])), pasos,
-      materialesOT, jornadas, justificaciones, textos: crudo.textos || [],
-      justSinOT: crudo.justSinOT || ['Permiso', 'Médico', 'Capacitación', 'Reunión', 'Llegada tarde', 'Retiro anticipado'],
+      materialesOT, jornadas, justificaciones, bloqueos: leerBloqueos(H['Bloqueos OT'], registros), textos: crudo.textos || [],
+      justSinOT: crudo.justSinOT || ['Tarea asignada por el dueño', 'Sin trabajo disponible', 'Permiso', 'Médico', 'Capacitación', 'Reunión', 'Llegada tarde', 'Retiro anticipado'],
       materiales: (crudo.materiales || []).filter(x => !/^(ninguno|varios)$/.test(clave(x[0]))).map(x => ({ material: x[0], unidad: x[1] || 'u' })).sort((a, b) => a.material.localeCompare(b.material, 'es')),
       unidades: crudo.unidades || ['u'],
       version: crudo.version || '',
@@ -440,6 +442,225 @@ const Datos = (() => {
       m.set(k, (m.get(k) || 0) + (valor ? valor(x) : 1));
     });
     return m;
+  }
+
+  function fechaHora(txt) {
+    const t = limpio(txt);
+    if (!t) return null;
+    const f = parseFecha(t.split(/\s+/)[0]);
+    if (!f) return null;
+    const h = parseHora(t.split(/\s+/).slice(1).join(' '));
+    return new Date(f.getTime() + (h || 0) * 60000);
+  }
+
+  function leerBloqueos(tabla, registros) {
+    const out = [];
+    (tabla || []).slice(1).forEach(f => {
+      const id = limpio(f[0]);
+      const desde = fechaHora(f[3]);
+      if (!id || !desde) return;
+      out.push({ id, ot: idOT(f[1]), motivo: limpio(f[2]), desde, hasta: fechaHora(f[4]), detalle: limpio(f[5]), registro: limpio(f[6]), desbloqueo: limpio(f[8]), detalleDes: limpio(f[10]), historico: false });
+    });
+    registros.forEach((r, i) => {
+      if (!(r.perdida || r.demora) || !r.fecha || r.ini == null || r.fin == null || !r.ot) return;
+      const fin = r.fin < r.ini ? r.fin + 1440 : r.fin;
+      out.push({ id: 'H' + i, ot: r.ot, motivo: r.motivo, desde: new Date(r.fecha.getTime() + r.ini * 60000), hasta: new Date(r.fecha.getTime() + fin * 60000), detalle: r.avance, registro: r.operario, historico: true });
+    });
+    return out;
+  }
+
+  const DIA_MS = 86400000;
+  const CAT_OT = ['', 'trabajo', 'bloqueada', 'interrumpida', 'otraOT', 'ausencia', 'sinRegistro'];
+  const CAT_OP = ['', 'trabajo', 'interrupcion', 'parado', 'ausencia', 'sinRegistro'];
+
+  function indiceTiempo(M) {
+    if (M._idxT) return M._idxT;
+    const porOpDia = new Map();
+    const porOTDia = new Map();
+    const add = (m, k, x) => { const l = m.get(k); if (l) l.push(x); else m.set(k, [x]); };
+    M.registros.forEach(r => {
+      if (!r.fecha || r.ini == null || r.fin == null) return;
+      const iv = { r, a: r.ini, z: r.fin <= r.ini ? r.fin + 1440 : r.fin };
+      add(porOpDia, r.operario + '|' + r.fecha.getTime(), iv);
+      if (r.ot) add(porOTDia, r.ot + '|' + r.fecha.getTime(), iv);
+    });
+    const interr = new Set(M.form.motivos.filter(m => m.computo === 'Interrupción').map(m => m.motivo).concat(['Tarea asignada por el dueño']));
+    const jusOpDia = new Map();
+    M.justificaciones.forEach(j => { if (j.estado !== 'Rechazada') add(jusOpDia, j.operario + '|' + j.fecha.getTime(), j); });
+    const blqOT = new Map();
+    M.bloqueos.forEach(b => add(blqOT, b.ot, b));
+    M._idxT = { porOpDia, porOTDia, jusOpDia, blqOT, interr, ventanas: new Map() };
+    return M._idxT;
+  }
+
+  function ventanaOp(M, op, t) {
+    const I = indiceTiempo(M);
+    const k = op + '|' + t;
+    if (I.ventanas.has(k)) return I.ventanas.get(k);
+    let w = null;
+    const j = M.jornadas.get(k);
+    if (j) w = [j.ini, Math.min(j.fin, 1440)];
+    else {
+      const l = (I.porOpDia.get(k) || []).filter(x => !x.r.externo);
+      if (l.length) {
+        const a = Math.min(...l.map(x => x.a));
+        w = [a, Math.min(1440, Math.max(a + 480, ...l.map(x => Math.min(x.z, 1440))))];
+      }
+    }
+    I.ventanas.set(k, w);
+    return w;
+  }
+
+  function pintar(arr, a, z, v, w) {
+    const i0 = Math.max(Math.floor(a), w[0]);
+    const i1 = Math.min(Math.ceil(z), w[1]);
+    for (let i = i0; i < i1; i++) arr[i] = v;
+  }
+
+  function diaInicio(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); }
+
+  function limitesOT(o, rango, ahora) {
+    let ini = o.fecha || o.primerTramo;
+    if (o.primerTramo && (!ini || o.primerTramo < ini)) ini = o.primerTramo;
+    if (!ini) return null;
+    let fin = o.abierta ? ahora : (o.fin || o.ultimoTramo || ahora);
+    if (o.ultimoTramo && o.ultimoTramo > fin) fin = o.ultimoTramo;
+    let d0 = diaInicio(ini);
+    let d1 = diaInicio(fin);
+    if (rango && rango.desde) d0 = Math.max(d0, rango.desde.getTime());
+    if (rango && rango.hasta) d1 = Math.min(d1, diaInicio(rango.hasta));
+    return d1 < d0 ? null : [d0, d1];
+  }
+
+  function tiempoOT(M, o, rango, ahora) {
+    ahora = ahora || new Date();
+    const op = o.operario;
+    const res = { ot: o.id, operario: op, trabajo: 0, bloqueada: 0, interrumpida: 0, otraOT: 0, ausencia: 0, sinRegistro: 0, total: 0, porMotivo: new Map(), dias: 0 };
+    if (!op || clave(op) === 'tercero') return res;
+    const lim = limitesOT(o, rango, ahora);
+    if (!lim) return res;
+    const I = indiceTiempo(M);
+    const blq = I.blqOT.get(o.id) || [];
+    const hoyT = diaInicio(ahora);
+    const minAhora = ahora.getHours() * 60 + ahora.getMinutes();
+    const cat = new Uint8Array(1440);
+    const mot = new Array(1440);
+    for (let t = lim[0]; t <= lim[1]; t = diaInicio(t + DIA_MS + 3600000)) {
+      let w = ventanaOp(M, op, t);
+      if (!w) continue;
+      if (t === hoyT) w = [w[0], Math.min(w[1], minAhora)];
+      if (w[1] <= w[0]) continue;
+      res.dias++;
+      cat.fill(0);
+      for (let i = w[0]; i < w[1]; i++) cat[i] = 6;
+      const k = op + '|' + t;
+      (I.jusOpDia.get(k) || []).forEach(j => { if (!I.interr.has(j.motivo)) pintar(cat, j.desde, j.hasta, 5, w); });
+      (I.porOpDia.get(k) || []).forEach(x => { if (x.r.ot !== o.id && x.r.computo === 'Trabajo') pintar(cat, x.a, x.z, 4, w); });
+      (I.porOpDia.get(k) || []).forEach(x => { if (x.r.interrupcion) pintar(cat, x.a, x.z, 3, w); });
+      (I.jusOpDia.get(k) || []).forEach(j => { if (I.interr.has(j.motivo)) pintar(cat, j.desde, j.hasta, 3, w); });
+      blq.forEach(b => {
+        const fin = b.hasta || ahora;
+        if (b.desde.getTime() >= t + DIA_MS || fin.getTime() <= t) return;
+        const a = Math.max(0, (b.desde.getTime() - t) / 60000);
+        const z = Math.min(1440, (fin.getTime() - t) / 60000);
+        const i0 = Math.max(Math.floor(a), w[0]);
+        const i1 = Math.min(Math.ceil(z), w[1]);
+        for (let i = i0; i < i1; i++) { if (cat[i] !== 1) { cat[i] = 2; mot[i] = b.motivo; } }
+      });
+      (I.porOTDia.get(o.id + '|' + t) || []).forEach(x => { if (x.r.computo === 'Trabajo') pintar(cat, x.a, x.z, 1, w); });
+      for (let i = w[0]; i < w[1]; i++) {
+        const c = cat[i];
+        if (!c) continue;
+        res[CAT_OT[c]] += 1;
+        if (c === 2) res.porMotivo.set(mot[i], (res.porMotivo.get(mot[i]) || 0) + 1);
+      }
+    }
+    CAT_OT.slice(1).forEach(c => { res[c] /= 60; res.total += res[c]; });
+    res.porMotivo.forEach((v, kk) => res.porMotivo.set(kk, v / 60));
+    res.detenida = res.bloqueada + res.interrumpida;
+    return res;
+  }
+
+  function tiemposOTs(M, ots, rango, ahora) {
+    const key = ots.map(o => o.id).join(',') + '|' + (rango && rango.desde ? rango.desde.getTime() : '') + '|' + (rango && rango.hasta ? rango.hasta.getTime() : '');
+    if (M._tOT && M._tOT.key === key && Date.now() - M._tOT.t < 60000) return M._tOT.v;
+    const v = ots.map(o => tiempoOT(M, o, rango, ahora)).filter(x => x.total > 0);
+    M._tOT = { key, v, t: Date.now() };
+    return v;
+  }
+
+  function tiempoOperario(M, op, rango, ahora) {
+    ahora = ahora || new Date();
+    const I = indiceTiempo(M);
+    const res = { operario: op, trabajo: 0, interrupcion: 0, parado: 0, ausencia: 0, sinRegistro: 0, total: 0, dias: 0, fueraTurno: 0, paradoPorMotivo: new Map() };
+    const dias = new Set();
+    I.porOpDia.forEach((l, k) => { if (k.split('|')[0] === op) dias.add(Number(k.split('|')[1])); });
+    M.jornadas.forEach((j, k) => { if (j.operario === op) dias.add(j.fecha.getTime()); });
+    const hoyT = diaInicio(ahora);
+    const minAhora = ahora.getHours() * 60 + ahora.getMinutes();
+    const cat = new Uint8Array(1440);
+    const mot = new Array(1440);
+    dias.forEach(t => {
+      if (rango && ((rango.desde && t < rango.desde.getTime()) || (rango.hasta && t > rango.hasta.getTime()))) return;
+      let w = ventanaOp(M, op, t);
+      if (!w) return;
+      if (t === hoyT) w = [w[0], Math.min(w[1], minAhora)];
+      if (w[1] <= w[0]) return;
+      res.dias++;
+      cat.fill(0);
+      for (let i = w[0]; i < w[1]; i++) cat[i] = 5;
+      const k = op + '|' + t;
+      const js = I.jusOpDia.get(k) || [];
+      const rs = I.porOpDia.get(k) || [];
+      js.forEach(j => { if (!I.interr.has(j.motivo) && clave(j.motivo) !== 'sintrabajodisponible') pintar(cat, j.desde, j.hasta, 4, w); });
+      rs.forEach(x => { if (x.r.perdida || x.r.demora) { const i0 = Math.max(Math.floor(x.a), w[0]); const i1 = Math.min(Math.ceil(x.z), w[1]); for (let i = i0; i < i1; i++) { cat[i] = 3; mot[i] = x.r.motivo; } } });
+      js.forEach(j => { if (clave(j.motivo) === 'sintrabajodisponible' || (!I.interr.has(j.motivo) && j.ot)) { const i0 = Math.max(Math.floor(j.desde), w[0]); const i1 = Math.min(Math.ceil(j.hasta), w[1]); for (let i = i0; i < i1; i++) { cat[i] = 3; mot[i] = j.motivo; } } });
+      rs.forEach(x => { if (x.r.interrupcion) pintar(cat, x.a, x.z, 2, w); });
+      js.forEach(j => { if (I.interr.has(j.motivo)) pintar(cat, j.desde, j.hasta, 2, w); });
+      rs.forEach(x => { if (x.r.computo === 'Trabajo') pintar(cat, x.a, x.z, 1, w); });
+      for (let i = w[0]; i < w[1]; i++) {
+        const c = cat[i];
+        if (!c) continue;
+        res[CAT_OP[c]] += 1;
+        if (c === 3) res.paradoPorMotivo.set(mot[i], (res.paradoPorMotivo.get(mot[i]) || 0) + 1);
+      }
+      rs.forEach(x => { if (x.r.computo === 'Trabajo') res.fueraTurno += Math.max(0, Math.min(x.z, w[0]) - x.a) + Math.max(0, x.z - Math.max(x.a, w[1])); });
+    });
+    CAT_OP.slice(1).forEach(c => { res[c] /= 60; res.total += res[c]; });
+    res.fueraTurno /= 60;
+    res.paradoPorMotivo.forEach((v, kk) => res.paradoPorMotivo.set(kk, v / 60));
+    return res;
+  }
+
+  function diasHabiles(a, b) {
+    let n = 0;
+    for (let t = diaInicio(a); t < diaInicio(b); t = diaInicio(t + DIA_MS + 3600000)) { const d = new Date(t).getDay(); if (d !== 0 && d !== 6) n++; }
+    return n;
+  }
+
+  function bloqueosVigentes(M, ahora) {
+    ahora = ahora || new Date();
+    const otMap = new Map(M.ots.map(o => [o.id, o]));
+    return M.bloqueos.filter(b => !b.historico && !b.hasta).map(b => {
+      const o = otMap.get(b.ot);
+      const h = o ? horasBloqueo(M, o, b, ahora) : 0;
+      return Object.assign({}, b, { o, habiles: diasHabiles(b.desde, ahora), horas: h });
+    }).sort((x, y) => x.desde - y.desde);
+  }
+
+  function horasBloqueo(M, o, b, ahora) {
+    ahora = ahora || new Date();
+    if (!o.operario) return 0;
+    const fin = b.hasta || ahora;
+    let m = 0;
+    for (let t = diaInicio(b.desde); t <= diaInicio(fin); t = diaInicio(t + DIA_MS + 3600000)) {
+      const w = ventanaOp(M, o.operario, t);
+      if (!w) continue;
+      const a = Math.max(w[0], (b.desde.getTime() - t) / 60000);
+      const z = Math.min(w[1], (fin.getTime() - t) / 60000);
+      if (z > a) m += z - a;
+    }
+    return m / 60;
   }
 
   const HUECO_MIN = 10;
@@ -637,7 +858,7 @@ const Datos = (() => {
   }
 
   return {
-    candidatos, esTercero, jornadasDe, diaJornada, PLAZO_JUST_H, etapaPendiente, avisoPaso, pasoSugerido, ESTADOS_PASO, COMPUTOS, esParada,
+    candidatos, esTercero, tiempoOT, tiemposOTs, tiempoOperario, bloqueosVigentes, horasBloqueo, diasHabiles, jornadasDe, diaJornada, PLAZO_JUST_H, etapaPendiente, avisoPaso, pasoSugerido, ESTADOS_PASO, COMPUTOS, esParada,
     diasEntrega, cuartiles, reasignaciones, perdidasIncidencia,
     GRUPOS, GRUPO_CORTO, ESTADOS, CRITICIDADES, clave, limpio, claveCalidad,
     parseFecha, parseHora, parseDuracion, normalizar,

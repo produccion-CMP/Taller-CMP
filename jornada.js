@@ -65,13 +65,14 @@ const JornadaUI = {
       jus: M.justificaciones.filter(x => x.estado === 'Pendiente').sort((a, b) => a.fecha - b.fecha || a.desde - b.desde),
       extra: dias.filter(d => d.extraH > 0 && d.estadoExtra === 'Pendiente'),
       vencidos: dias.flatMap(d => d.huecos.filter(h => h.vencido)),
+      bloqueos: Datos.bloqueosVigentes(M, Hora.ahora()).filter(b => b.habiles > 5),
       fuera: dias.filter(d => d.jornada.cierre != null && !/^dentro/i.test(Datos.clave(d.jornada.ubicacion)))
     };
   },
   contarAlertas() {
     if (!App.M || !puede('ot.cerrar')) return 0;
     const p = this.pendientesEncargado();
-    return p.jus.length + p.extra.length + p.vencidos.length;
+    return p.jus.length + p.extra.length + p.vencidos.length + p.bloqueos.length;
   },
 
   tarjetaOperario() {
@@ -182,12 +183,13 @@ const JornadaUI = {
 
   motivosGrupos() {
     const conOT = App.M.form.motivos.filter(m => m.computo === 'Parada' || m.computo === 'Demora de tercero').map(m => m.motivo);
-    return { conOT, sinOT: App.M.justSinOT };
+    const interr = App.M.form.motivos.filter(m => m.computo === 'Interrupción').map(m => m.motivo);
+    return { conOT, sinOT: interr.concat(App.M.justSinOT.filter(x => !interr.includes(x))), interr };
   },
   chipsMotivo(sel) {
     const g = this.motivosGrupos();
     const fila = (t, l, tipo) => l.length ? '<div class="mot-g"><small>' + t + '</small><div class="chips" data-campo="jmot">' + l.map(m => '<button type="button" data-v="' + esc(m) + '" data-t="' + tipo + '" class="' + (m === sel ? 'on' : '') + '">' + esc(m) + '</button>').join('') + '</div></div>' : '';
-    return fila('Parada en una OT (indicá la OT)', g.conOT, 'ot') + fila('Sin OT', g.sinOT, 'sin');
+    return fila('Sin OT: interrupciones, tareas del dueño, ausencias', g.sinOT, 'sin') + fila('Parado por una OT bloqueada (indicá la OT)', g.conOT, 'ot');
   },
 
   justificar(hueco, operario) {
@@ -247,16 +249,20 @@ const JornadaUI = {
     if (!box) return;
     const P = this.pendientesEncargado();
     const sec = (t, n, cuerpo) => '<h4 class="jz-h">' + t + ' <small>(' + n + ')</small></h4>' + (n ? '<div class="lista">' + cuerpo + '</div>' : '<p class="muted">Nada pendiente.</p>');
-    box.innerHTML =
+    box.innerHTML = '<div class="jz-bot jz-top"><button class="btn sm" id="jzOtro">' + ICON.reloj + 'Cargar jornada de un operario</button></div>' +
       sec('Justificaciones para validar', P.jus.length, P.jus.map((x, i) => '<div class="jz-fila"><span class="dias num">' + fmtH(x.horas) + '</span><span class="fb-txt"><b>' + esc(x.operario) + ' · ' + fmtFC(x.fecha) + ' · ' + this.hm(x.desde) + '–' + this.hm(x.hasta) + '</b><small>' + esc(x.motivo) + (x.ot ? ' · ' + esc(x.ot) : '') + (x.detalle ? ' · ' + esc(x.detalle) : '') + '</small>' + (x.control ? '<small class="txt-warn">' + esc(x.control) + '</small>' : '') + '</span><span class="jz-acc"><button class="btn sm pri" data-ja="' + i + '">Aprobar</button><button class="btn sm" data-je="' + i + '">Revisar</button></span></div>').join('')) +
       sec('Horas extra para validar', P.extra.length, P.extra.map((d, i) => '<div class="jz-fila"><span class="dias num">' + fmtH(d.extraH) + '</span><span class="fb-txt"><b>' + esc(d.jornada.operario) + ' · ' + fmtFC(d.jornada.fecha) + '</b><small>Turno ' + this.hm(d.jornada.ini) + '–' + this.hm(d.jornada.fin) + (d.jornada.cierre != null ? ' · cierre ' + this.hm(d.jornada.cierre) + ' · ' + esc(d.jornada.ubicacion) : ' · sin cierre (calculado por registros)') + '</small></span><span class="jz-acc"><button class="btn sm pri" data-xa="' + i + '">Aprobar</button><button class="btn sm" data-xe="' + i + '">Revisar</button></span></div>').join('')) +
       sec('Huecos sin justificar fuera de plazo', P.vencidos.length, P.vencidos.map((x, i) => '<div class="jz-fila vencido"><span class="dias num">' + fmtH(x.horas) + '</span><span class="fb-txt"><b>' + esc(x.operario) + ' · ' + fmtFC(x.fecha) + ' · ' + this.hm(x.desde) + '–' + this.hm(x.hasta) + '</b><small class="txt-mal">No justificado</small></span><button class="btn sm" data-jv="' + i + '">Justificar</button></div>').join('')) +
+      sec('OT bloqueadas hace más de 5 días hábiles', P.bloqueos.length, P.bloqueos.map((b, i) => '<div class="jz-fila vencido"><span class="dias num">' + b.habiles + 'd</span><span class="fb-txt"><b>' + esc(b.ot) + ' · ' + esc(b.motivo) + '</b><small>' + esc(b.o ? b.o.operario : '') + ' · desde ' + Bloqueos.fh(b.desde) + ' · ' + fmtH(b.horas) + ' de turno' + (b.detalle ? ' · ' + esc(b.detalle) : '') + '</small></span><span class="jz-acc"><button class="btn sm" data-bo="' + i + '">Ver OT</button><button class="btn sm pri" data-bd="' + i + '">Desbloquear</button></span></div>').join('')) +
       (P.fuera.length ? sec('Cierres fuera de planta o sin ubicación', P.fuera.length, P.fuera.map(d => '<div class="jz-fila"><span class="dias num">' + this.hm(d.jornada.cierre) + '</span><span class="fb-txt"><b>' + esc(d.jornada.operario) + ' · ' + fmtFC(d.jornada.fecha) + '</b><small class="txt-warn">' + esc(d.jornada.ubicacion || 'Sin dato') + (d.jornada.controlCierre ? ' · ' + esc(d.jornada.controlCierre) : '') + '</small></span></div>').join('')) : '');
     $$('[data-ja]', box).forEach(b => b.onclick = () => this.validar(P.jus[Number(b.dataset.ja)], 'aprobar', b));
     $$('[data-je]', box).forEach(b => b.onclick = () => this.revisarJus(P.jus[Number(b.dataset.je)]));
     $$('[data-xa]', box).forEach(b => b.onclick = () => this.validarExtra(P.extra[Number(b.dataset.xa)], 'aprobar', null, b));
     $$('[data-xe]', box).forEach(b => b.onclick = () => this.revisarExtra(P.extra[Number(b.dataset.xe)]));
     $$('[data-jv]', box).forEach(b => b.onclick = () => { const x = P.vencidos[Number(b.dataset.jv)]; this.justificar(x, x.operario); });
+    $$('[data-bo]', box).forEach(b => b.onclick = () => Drawer.ot(P.bloqueos[Number(b.dataset.bo)].ot));
+    $$('[data-bd]', box).forEach(b => b.onclick = () => { const x = P.bloqueos[Number(b.dataset.bd)]; Bloqueos.desbloquear(x, x.o); });
+    $('#jzOtro', box).onclick = () => this.cargarPara();
   },
 
   async enviar(accion, datos, btn, msj) {
@@ -285,7 +291,8 @@ const JornadaUI = {
       '<label class="campo-f ancho"><span>OT afectada (obligatoria para paradas; al aprobar se genera el registro de parada)</span><select id="rvOT"><option value="">Sin OT</option>' + App.M.ots.filter(o => !o.sinId).sort((a, b) => (b.fecha || 0) - (a.fecha || 0)).map(o => '<option value="' + esc(o.id) + '"' + (o.id === x.ot ? ' selected' : '') + '>' + esc(o.id + ' · ' + o.desc).slice(0, 90) + '</option>').join('') + '</select></label>' +
       '<p class="ancho"><b>Detalle del operario:</b> ' + (esc(x.detalle) || '–') + '</p>' +
       '<label class="campo-f ancho"><span>Observación del encargado (obligatoria para rechazar)</span><textarea id="rvObs" rows="2" maxlength="300"></textarea></label>' +
-      '<div class="acciones ancho"><button type="button" class="btn ghost" id="rvNo">Cerrar</button><button type="button" class="btn" id="rvRech">Rechazar</button><button class="btn pri" id="rvOk">' + ICON.ok + 'Aprobar</button></div></form>');
+      '<div class="acciones ancho"><button type="button" class="btn ghost" id="rvNo">Cerrar</button><button type="button" class="btn" id="rvRech">Rechazar</button>' + (/^tareaasignadaporeldueno/.test(Datos.clave(x.motivo)) && this.motivosGrupos().interr.length ? '<button type="button" class="btn" id="rvRecl">No autorizada: interrupción</button>' : '') + '<button class="btn pri" id="rvOk">' + ICON.ok + (/^tareaasignadaporeldueno/.test(Datos.clave(x.motivo)) ? 'Aprobar como autorizada' : 'Aprobar') + '</button></div></form>');
+    if ($('#rvRecl', p)) $('#rvRecl', p).onclick = () => this.enviar('justificacionValidar', { id: x.id, decision: 'reclasificar', obs: $('#rvObs', p).value.trim() }, $('#rvRecl', p), 'Reclasificada como interrupción');
     $$('.chips[data-campo="jmot"] button', p).forEach(b => b.onclick = () => $$('.chips[data-campo="jmot"] button', p).forEach(z => z.classList.toggle('on', z === b)));
     const cambios = () => {
       const c = {};
@@ -333,6 +340,27 @@ const JornadaUI = {
     };
   },
 
+  cargarPara() {
+    const ops = (App.M.form.operarios || []).filter(o => !Datos.esTercero(o)).sort((a, b) => a.localeCompare(b, 'es'));
+    const ayer = new Date(hoy0().getTime() - DIA);
+    const p = Modal.abrir('<h2>Cargar jornada de un operario</h2><p class="muted">Para cuando el operario no declaró su turno. Se usa para contar las horas de bloqueo de sus OT y sus huecos. Hoy o ayer, hasta 8 h.</p>' +
+      '<form id="fJo" class="form" novalidate><label class="campo-f"><span>Operario</span><select id="joOp"><option value="">Elegí…</option>' + ops.map(o => '<option>' + esc(o) + '</option>').join('') + '</select></label>' +
+      '<label class="campo-f"><span>Día</span><select id="joDia"><option value="' + isoDia(hoy0()) + '">Hoy ' + fmtFC(hoy0()) + '</option><option value="' + isoDia(ayer) + '">Ayer ' + fmtFC(ayer) + '</option></select></label>' +
+      '<div class="campo-f ancho"><span>Turno</span><div class="horas"><input type="time" id="joIni" value="07:00"><span>→</span><input type="time" id="joFin" value="15:00"></div></div>' +
+      '<div class="acciones ancho"><button type="button" class="btn ghost" data-cerrar>Cancelar</button><button class="btn pri" id="joOk">' + ICON.ok + 'Guardar</button></div></form>');
+    $$('[data-cerrar]', p).forEach(b => b.onclick = () => Modal.cerrar());
+    $('#fJo', p).onsubmit = ev => {
+      ev.preventDefault();
+      const op = $('#joOp', p).value;
+      const a = Datos.parseHora($('#joIni', p).value);
+      const z = Datos.parseHora($('#joFin', p).value);
+      const d = z == null || a == null ? 0 : (z - a + 1440) % 1440;
+      if (!op) { toast('Elegí el operario', 'warn'); return; }
+      if (d < 30 || d > 480) { toast('El turno debe durar entre 30 min y 8 h', 'warn'); return; }
+      this.enviar('jornadaGuardar', { operario: op, fecha: $('#joDia', p).value, inicio: $('#joIni', p).value, fin: $('#joFin', p).value }, $('#joOk', p), 'Jornada de ' + op + ' guardada');
+    };
+  },
+
   refrescar() {
     this.pintarOperario();
     this.pintarEncargado();
@@ -360,5 +388,116 @@ const JornadaUI = {
       por.set(k, x);
     });
     return Array.from(por.values()).sort((a, b) => b.decl - a.decl);
+  }
+};
+
+const Bloqueos = {
+  colores(T) {
+    return {
+      trabajo: T.serie[0], bloqueada: T.motivo.Incidencia, interrumpida: T.serie[5], otraOT: T.serie[2], ausencia: T.serie[3], sinRegistro: T.motivo.Otro,
+      interrupcion: T.serie[5], parado: T.motivo.Incidencia
+    };
+  },
+  ETQ_OT: { trabajo: 'Trabajo en la OT', bloqueada: 'Bloqueada', interrumpida: 'Interrumpida por el dueño', otraOT: 'Operario en otra OT', ausencia: 'Ausencia justificada', sinRegistro: 'Sin registro' },
+  ETQ_OP: { trabajo: 'Trabajo en OT', interrupcion: 'Tareas e interrupciones del dueño', parado: 'Parado sin trabajo', ausencia: 'Ausencia justificada', sinRegistro: 'Sin registro' },
+  loc(d) { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 16); },
+  fh(d) { return d ? fmtFC(d) + ' ' + fmtHora(d.getHours() * 60 + d.getMinutes()).padStart(5, '0') : '–'; },
+  puedeOperar(o) {
+    if (!o || !Sesion.p) return false;
+    if (puede('avance.todos')) return true;
+    const yo = Sesion.p.operario;
+    return !!yo && puede('avance.propio') && (o.operario === yo || (o.pasos || []).some(x => x.responsable === yo));
+  },
+  vigente(o) { return App.M.bloqueos.find(b => b.ot === o.id && !b.historico && !b.hasta) || null; },
+  barra(t, keys, etq) {
+    const T = Graficos.T();
+    const C = this.colores(T);
+    const tot = keys.reduce((s, k) => s + (t[k] || 0), 0);
+    if (!tot) return '';
+    return '<div class="tb-barra">' + keys.filter(k => t[k] > 0.01).map(k => '<i style="flex:' + t[k].toFixed(3) + ';background:' + C[k] + '" title="' + esc(etq[k]) + ': ' + fmtH(t[k]) + '"></i>').join('') + '</div>' +
+      '<div class="tb-ley">' + keys.filter(k => t[k] > 0.01).map(k => '<span><i style="background:' + C[k] + '"></i>' + esc(etq[k]) + ' <b class="num">' + fmtH(t[k]) + '</b> <small>' + fmtPct(t[k] / tot) + '</small></span>').join('') + '</div>';
+  },
+  seccionDrawer(o) {
+    if (!o || o.sinId) return '';
+    const t = Datos.tiempoOT(App.M, o, null, Hora.ahora());
+    const v = this.vigente(o);
+    const lista = App.M.bloqueos.filter(b => b.ot === o.id).sort((a, b) => b.desde - a.desde);
+    const keys = ['trabajo', 'bloqueada', 'interrumpida', 'otraOT', 'ausencia', 'sinRegistro'];
+    let h = '<h4>Tiempo de turno de la OT <small class="muted">' + (t.total ? fmtH(t.total) + ' en ' + t.dias + ' días de turno de ' + esc(o.operario) : 'sin turnos del operario asignado') + '</small></h4>';
+    h += t.total ? this.barra(t, keys, this.ETQ_OT) + '<p class="nota">Horas del turno del operario asignado desde que se programó la OT' + (o.abierta ? ' hasta ahora' : ' hasta su cierre') + '. Bloqueada e interrumpida son paradas de la OT, no del operario.</p>' : '';
+    if (v) h += '<div class="blq-vig"><b>Bloqueada por «' + esc(v.motivo) + '»</b> desde el ' + this.fh(v.desde) + ' · ' + Datos.diasHabiles(v.desde, Hora.ahora()) + ' días hábiles · ' + fmtH(Datos.horasBloqueo(App.M, o, v, Hora.ahora())) + ' de turno' + (v.detalle ? '<small>' + esc(v.detalle) + '</small>' : '') + '</div>';
+    const acc = [];
+    if (o.abierta && this.puedeOperar(o)) acc.push(v ? '<button class="btn sm pri" id="drDesbl">' + ICON.ok + 'Desbloquear (insumo disponible)</button>' : '<button class="btn sm" id="drBloq">Bloquear OT</button>');
+    if (acc.length) h += '<div class="dr-acc blq-acc">' + acc.join('') + '</div>';
+    const hist = lista.filter(b => b !== v).slice(0, 8);
+    if (hist.length) h += '<ul class="blq-lista">' + hist.map(b => '<li><b>' + esc(b.motivo) + '</b><span class="num">' + this.fh(b.desde) + ' → ' + (b.hasta ? this.fh(b.hasta) : 'vigente') + '</span><small>' + fmtH(Datos.horasBloqueo(App.M, o, b, Hora.ahora())) + ' de turno' + (b.historico ? ' · tramo de parada registrado' : (b.desbloqueo ? ' · desbloqueó ' + esc(b.desbloqueo) : '')) + '</small></li>').join('') + '</ul>';
+    return h;
+  },
+  enlazarDrawer(o) {
+    const b1 = $('#drBloq');
+    if (b1) b1.onclick = () => this.bloquear(o);
+    const b2 = $('#drDesbl');
+    if (b2) b2.onclick = () => this.desbloquear(this.vigente(o), o);
+  },
+  async enviar(accion, datos, btn, msj, etiquetaCola) {
+    if (btn) { btn.disabled = true; btn.classList.add('cargando'); }
+    try {
+      await api(accion, datos);
+      Modal.cerrar();
+      toast(msj, 'ok', 3500);
+      await cargar(true, true);
+      return true;
+    } catch (er) {
+      if (er.auth === false) { salir(er.message); return false; }
+      if (/conexi|contactar|servidor \(5/i.test(er.message) && etiquetaCola) {
+        Cola.agregar(accion, datos, etiquetaCola);
+        Modal.cerrar();
+        toast('Sin conexión: se envía al volver la señal', 'warn', 4000);
+        return true;
+      }
+      toast(er.message, 'bad', 6000);
+      return false;
+    } finally {
+      if (btn) { btn.disabled = false; btn.classList.remove('cargando'); }
+    }
+  },
+  bloquear(o) {
+    const mot = JornadaUI.motivosGrupos().conOT;
+    const p = Modal.abrir('<h2>Bloquear ' + esc(o.id) + '</h2><p class="muted">La OT queda parada por este motivo hasta que alguien la desbloquee o se registre avance en ella. El operario puede seguir con otra OT: el bloqueo es de la OT, no del operario.</p>' +
+      '<form id="fBlq" class="form" novalidate><div class="campo-f ancho"><span>Motivo</span><div class="chips" data-campo="bmot">' + mot.map(m => '<button type="button" data-v="' + esc(m) + '">' + esc(m) + '</button>').join('') + '</div></div>' +
+      '<label class="campo-f"><span>Desde</span><input type="datetime-local" id="bDesde" value="' + this.loc(Hora.ahora()) + '" max="' + this.loc(Hora.ahora()) + '"></label>' +
+      '<label class="campo-f ancho"><span>Qué falta o qué se espera</span><input id="bDet" maxlength="300" placeholder="Ej.: rodamiento 6205, pedido a compras"></label>' +
+      '<div class="acciones ancho"><button type="button" class="btn ghost" data-cerrar>Cancelar</button><button class="btn pri" id="bOk">Bloquear OT</button></div></form>');
+    $$('[data-cerrar]', p).forEach(b => b.onclick = () => Modal.cerrar());
+    $$('.chips[data-campo="bmot"] button', p).forEach(b => b.onclick = () => $$('.chips[data-campo="bmot"] button', p).forEach(x => x.classList.toggle('on', x === b)));
+    $('#fBlq', p).onsubmit = ev => {
+      ev.preventDefault();
+      const m = $('.chips[data-campo="bmot"] button.on', p);
+      if (!m) { toast('Elegí el motivo', 'warn'); return; }
+      const datos = { ot: o.id, motivo: m.dataset.v, desde: $('#bDesde', p).value, detalle: $('#bDet', p).value.trim() };
+      this.enviar('bloquearOT', datos, $('#bOk', p), 'OT bloqueada por «' + datos.motivo + '»', 'Bloqueo ' + o.id + ' · ' + datos.motivo).then(ok => { if (ok && App.vista === 'trabajo') VTrabajo.listas(); });
+    };
+  },
+  desbloquear(b, o) {
+    if (!b) return;
+    const p = Modal.abrir('<h2>Desbloquear ' + esc(b.ot) + '</h2><p class="muted">Bloqueada por «' + esc(b.motivo) + '» desde el ' + this.fh(b.desde) + '. Desde la hora que indiques, si la OT no se retoma, el tiempo deja de contarse como parada y pasa a ser espera.</p>' +
+      '<form id="fDbl" class="form" novalidate><label class="campo-f"><span>Disponible desde</span><input type="datetime-local" id="dHasta" value="' + this.loc(Hora.ahora()) + '" min="' + this.loc(b.desde) + '" max="' + this.loc(Hora.ahora()) + '"></label>' +
+      '<label class="campo-f ancho"><span>Detalle</span><input id="dDet" maxlength="300" placeholder="Ej.: llegó el rodamiento"></label>' +
+      '<div class="acciones ancho"><button type="button" class="btn ghost" data-cerrar>Cancelar</button><button class="btn pri" id="dOk">' + ICON.ok + 'Desbloquear</button></div></form>');
+    $$('[data-cerrar]', p).forEach(x => x.onclick = () => Modal.cerrar());
+    $('#fDbl', p).onsubmit = ev => {
+      ev.preventDefault();
+      const datos = { id: b.id, hasta: $('#dHasta', p).value, detalle: $('#dDet', p).value.trim() };
+      this.enviar('desbloquearOT', datos, $('#dOk', p), b.ot + ' desbloqueada', 'Desbloqueo ' + b.ot);
+    };
+  },
+  tarjetaVigentes() {
+    const l = Datos.bloqueosVigentes(App.M, Hora.ahora());
+    if (!l.length) return '<p class="muted">No hay OT bloqueadas.</p>';
+    return '<div class="lista">' + l.map((b, i) => '<div class="jz-fila' + (b.habiles > 5 ? ' vencido' : '') + '"><span class="dias num">' + b.habiles + 'd</span><span class="fb-txt"><b>' + esc(b.ot) + ' · ' + esc(b.motivo) + '</b><small>' + esc(b.o ? b.o.operario + ' · ' + b.o.desc : '') + '</small><small class="' + (b.habiles > 5 ? 'txt-mal' : 'faint') + '">Desde ' + this.fh(b.desde) + ' · ' + fmtH(b.horas) + ' de turno' + (b.habiles > 5 ? ' · más de 5 días hábiles: confirmá si sigue' : '') + '</small></span>' + (b.o && this.puedeOperar(b.o) ? '<button class="btn sm" data-dbl="' + i + '">Desbloquear</button>' : '') + '</div>').join('') + '</div>';
+  },
+  enlazarVigentes(cont) {
+    const l = Datos.bloqueosVigentes(App.M, Hora.ahora());
+    $$('[data-dbl]', cont).forEach(b => b.onclick = () => { const x = l[Number(b.dataset.dbl)]; this.desbloquear(x, x.o); });
   }
 };
