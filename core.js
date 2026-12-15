@@ -92,11 +92,18 @@ const Sesion = {
 const Perfil = { publico: null, get actual() { return Sesion.p || this.publico; } };
 const puede = (...ks) => !!(Perfil.actual && ks.some(k => Perfil.actual.permisos.includes(k)));
 
-const ESCRITURAS = ['registrarAvance', 'cerrarOT', 'crearOT', 'editarOT', 'equipoGuardar', 'equipoEliminar', 'mantGuardar', 'sectorGuardar', 'tareaGuardar', 'tareaEliminar', 'maquinaGuardar', 'maquinaEliminar', 'operarioGuardar', 'competenciaGuardar', 'motivoGuardar', 'motivoEliminar', 'listaGuardar', 'materialGuardar', 'materialEliminar', 'catalogoLote', 'textosGuardar'];
+const ESCRITURAS = ['registrarAvance', 'cerrarOT', 'crearOT', 'editarOT', 'equipoGuardar', 'equipoEliminar', 'mantGuardar', 'sectorGuardar', 'tareaGuardar', 'tareaEliminar', 'maquinaGuardar', 'maquinaEliminar', 'operarioGuardar', 'competenciaGuardar', 'motivoGuardar', 'motivoEliminar', 'listaGuardar', 'materialGuardar', 'materialEliminar', 'catalogoLote', 'textosGuardar', 'filaCorregir', 'calidadOmitir', 'jornadaCerrar', 'justificar', 'justificacionValidar', 'extraValidar'];
+
+const Hora = {
+  desfase: 0,
+  sync(srv, local) { if (Number(srv) > 0) this.desfase = Number(srv) - local; },
+  ahora() { return new Date(Date.now() + this.desfase); }
+};
 
 async function api(accion, params) {
   if (!window.CONFIG || !CONFIG.API_URL) throw new ErrorApi('Falta configurar API_URL en config.js', true);
   const cuerpo = Object.assign({ accion: accion }, params || {});
+  if (ESCRITURAS.includes(accion)) cuerpo._ahora = Date.now();
   if (ESCRITURAS.includes(accion) && cuerpo.conDatos !== false) cuerpo.conDatos = true;
   else delete cuerpo.conDatos;
   if (accion !== 'login') {

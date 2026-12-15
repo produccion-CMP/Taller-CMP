@@ -269,9 +269,9 @@ const Jornada = {
     const hm = x => fmtHora(((x % 1440) + 1440) % 1440).padStart(5, '0');
     const yaTiene = !!this.hoy();
     const p = Modal.abrir('<div class="jor"><div class="jor-ico">' + ICON.reloj + '</div><h2>' + (yaTiene ? 'Tu jornada de hoy' : '¡Buen día, ' + esc((Sesion.p.nombre || Sesion.p.usuario).split(' ')[0]) + '!') + '</h2>' +
-      '<p class="muted">Indicá el horario de hoy. Se usa para el reloj, para completar más rápido los registros y para medir bien las esperas.</p>' +
+      '<p class="muted">Declará tu turno de hoy (hasta 8 h). Lo que trabajes de más se computa como tiempo extra y lo valida el encargado; el tiempo del turno sin registro se justifica.</p>' +
       '<form id="fJor" class="form" novalidate><div class="campo-f ancho"><span>Horario de la jornada</span><div class="horas"><input type="time" id="jIni" value="' + hm(sg.ini) + '" required><span>→</span><input type="time" id="jFin" value="' + hm(sg.fin) + '" required><b class="num" id="jDur"></b></div>' +
-      '<div class="chips mini" id="jAtajos">' + [8, 9, 10, 12].map(h => '<button type="button" data-h="' + h + '">' + h + ' h</button>').join('') + '</div></div>' +
+      '<div class="chips mini" id="jAtajos">' + [4, 6, 8].map(h => '<button type="button" data-h="' + h + '">' + h + ' h</button>').join('') + '</div></div>' +
       '<div class="acciones ancho"><button type="button" class="btn ghost" id="jCons" title="Entrar sin cargar el horario">' + ICON.ojo + 'Consulta</button><button class="btn pri grande" id="jOk">' + ICON.ok + '<span>' + (yaTiene ? 'Guardar' : 'Empezar jornada') + '</span></button></div></form></div>', 'jor-modal');
     const mins = id => Datos.parseHora($(id, p).value);
     const dur = () => { const a = mins('#jIni'); const z = mins('#jFin'); $('#jDur', p).textContent = a != null && z != null ? fmtH(((z - a + 1440) % 1440) / 60) : ''; };
@@ -289,7 +289,7 @@ const Jornada = {
       const a = mins('#jIni');
       const z = mins('#jFin');
       const d = (z - a + 1440) % 1440;
-      if (a == null || z == null || d < 30 || d > 960) { toast('La jornada debe durar entre 30 min y 16 h', 'warn'); return; }
+      if (a == null || z == null || d < 30 || d > 480) { toast('El turno declarado debe durar entre 30 min y 8 h. Lo demás se computa como extra.', 'warn'); return; }
       const datos = { fecha: isoDia(hoy0()), inicio: $('#jIni', p).value, fin: $('#jFin', p).value };
       almacen.set(this.clave(), { fecha: datos.fecha, ini: datos.inicio, fin: datos.fin });
       Modal.cerrar();
@@ -298,6 +298,7 @@ const Jornada = {
       try {
         await api('jornadaGuardar', datos);
         toast('Jornada ' + datos.inicio + ' → ' + datos.fin + ' guardada', 'ok', 2500);
+        await cargar(true, true);
       } catch (er) {
         if (er.auth === false) return salir(er.message);
         Cola.agregar('jornadaGuardar', datos, 'Jornada ' + datos.inicio + '–' + datos.fin);
@@ -354,7 +355,8 @@ function aplicarDatos(crudo, o) {
   $('#actualizado').classList.toggle('vivo', !o.previo && !App.offline);
   Reloj.tic();
   setTimeout(() => Jornada.revisar(), 400);
-  const nq = App.M.calidad.length;
+  if (typeof JornadaUI !== 'undefined') setTimeout(() => JornadaUI.refrescar(), 0);
+  const nq = Calidad.pendientes().length;
   $('#btnCalidad').classList.toggle('alerta', nq > 0);
   $('#btnCalidad').dataset.n = nq || '';
   construirNav();
@@ -397,10 +399,12 @@ async function cargar(forzar, silencioso) {
     if (forzar && fresco && Date.now() - fresco.t < 10000) {
       crudo = fresco.crudo;
       Instantanea.guardar(crudo);
+      Hora.sync(crudo.ahora, fresco.t);
     } else {
       try {
         crudo = await api('datos', { forzar: !!forzar });
         Instantanea.guardar(crudo);
+        Hora.sync(crudo.ahora, Date.now());
       } catch (e) {
         local = e.auth !== false ? Instantanea.leer() : null;
         if (!local) throw e;

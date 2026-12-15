@@ -219,10 +219,10 @@ const VResumen = {
     const kp = ant ? Datos.kpis(M, F, ant) : null;
     const T = Graficos.T();
     const tiles = [
-      { t: 'Cumplimiento de OT', v: k.cumplimiento, f: fmtPct, s: '<span class="kc-n"><b class="num">' + fmt0(k.total) + '</b> OT del período</span><span class="kc-n"><b class="num">' + fmt0(k.entregadas) + '</b> entregadas</span><span class="kc-n"><b class="num">' + fmt0(k.abiertas) + '</b> abiertas' + (k.criticasAbiertas ? ' · <b class="txt-mal">' + k.criticasAbiertas + ' de criticidad alta</b>' : '') + '</span>', d: deltaChip(k.cumplimiento, kp && kp.cumplimiento, 1, x => fmt0(x * 100) + ' pts'), c: 'acento kpi-cum', ayuda: 'OT entregadas sobre OT programadas en el período. Abiertas = programadas que todavía no se entregaron (estado actual). Tocá un estado para filtrar.' },
+      { t: 'Cumplimiento de OT', v: k.cumplimiento, f: fmtPct, s: '<span class="kc-n"><b class="num">' + fmt0(k.total) + '</b> OT del período</span><span class="kc-n"><b class="num">' + fmt0(k.entregadas) + '</b> entregadas</span>' + (k.noEntregadas ? '<span class="kc-n"><b class="num">' + fmt0(k.noEntregadas) + '</b> no entregadas</span>' : '') + '<span class="kc-n"><b class="num">' + fmt0(k.abiertasPeriodo) + '</b> abiertas' + (k.criticasPeriodo ? ' · <b class="txt-mal">' + k.criticasPeriodo + ' de criticidad alta</b>' : '') + '</span>', d: deltaChip(k.cumplimiento, kp && kp.cumplimiento, 1, x => fmt0(x * 100) + ' pts'), c: 'acento kpi-cum', ayuda: 'OT entregadas sobre OT programadas en el período. «No entregado» es una OT cerrada sin entrega (o reasignada a otra OT): no cuenta como abierta pero sí resta al cumplimiento. Abiertas = En curso + Pendiente. Tocá un estado para filtrar.' },
       { t: 'Antigüedad del backlog', v: k.antiguedad, f: x => x == null ? '–' : fmt0(x) + ' d', s: k.antiguedadMax != null ? 'máx. ' + k.antiguedadMax + ' días' : 'Sin OT abiertas', d: '<span class="delta neutro">promedio de días que llevan abiertas, desde su fecha programada</span>', ayuda: 'Toma las OT que todavía no se entregaron (pendientes, en curso y no entregadas) y calcula cuántos días pasaron desde su fecha programada hasta hoy. Muestra el promedio y el máximo. Cuanto más alto, más atrasado está el trabajo pendiente.' },
-      { t: 'Horas-hombre', v: k.hh, f: x => fmt0(x) + ' h', s: fmt0(k.tramos) + ' tramos · <b>' + fmt1(k.tramos ? k.hh / k.tramos : 0) + ' h</b> por tramo', d: deltaChip(k.hh, kp && kp.hh, 0, x => fmt0(x) + ' h'), ayuda: 'Horas registradas por el taller (trabajo en OT, trabajos del turno y paradas). No incluye al operario «Tercero» ni la demora de terceros. Horas por tramo = horas-hombre ÷ cantidad de tramos registrados.' },
-      { t: 'Tiempo perdido en paradas', v: k.hParada, f: x => fmt0(x) + ' h', s: fmtPct(k.pctParada || 0) + ' de las horas-hombre · ' + k.paradas + ' registros', d: deltaChip(k.pctParada, kp && kp.pctParada, -1, x => fmt0(x * 100) + ' pts'), ayuda: 'Horas de los tramos registrados con un motivo de parada (avería, interrupción, sin insumos, sin repuesto, mantenimiento). No incluye trabajos del turno (trabajo fuera de OT), cambiar de OT ni la demora de terceros.' }
+      { t: 'Horas-hombre', v: k.hh, f: x => fmt0(x) + ' h', s: fmt0(k.tramos) + ' tramos · <b>' + fmt1(k.tramos ? k.hh / k.tramos : 0) + ' h</b> por tramo', d: deltaChip(k.hh, kp && kp.hh, 0, x => fmt0(x) + ' h'), ayuda: 'Horas registradas por el taller (trabajo en OT y paradas). No incluye al operario «Tercero» ni la demora de terceros. Horas por tramo = horas-hombre ÷ cantidad de tramos registrados.' },
+      { t: 'Tiempo perdido en paradas', v: k.hParada, f: x => fmt0(x) + ' h', s: fmtPct(k.pctParada || 0) + ' de las horas-hombre · ' + k.paradas + ' registros', d: deltaChip(k.pctParada, kp && kp.pctParada, -1, x => fmt0(x * 100) + ' pts'), ayuda: 'Horas de los tramos registrados con un motivo de parada (avería, interrupción, sin insumos, sin repuesto, mantenimiento). No incluye cambiar de OT ni la demora de terceros.' }
     ];
     const cont = $('#kpis');
     if (!cont.children.length) {
@@ -346,13 +346,14 @@ const VEquipo = {
     $('#app').innerHTML =
       '<div class="grid g2">' +
         tarjeta(0, '', 'OT por operario', 'Estado de las OT asignadas · al final, días promedio de entrega de las finalizadas', lienzo('cOpEst', 300)) +
-        tarjeta(1, '', 'Horas-hombre por operario', 'Trabajo en OT, trabajos del turno (rutina planificada) y horas en paradas', lienzo('cOper', 300) + '<p class="nota" id="notaPerd"></p>') +
+        tarjeta(1, '', 'Horas-hombre por operario', 'Trabajo efectivo en OT y horas en paradas', lienzo('cOper', 300) + '<p class="nota" id="notaPerd"></p>') +
       '</div>' +
       tarjeta(2, 'hud', 'Mantenimiento de máquinas-herramienta', 'Horas de uso desde el último mantenimiento contra el límite definido · no depende de los filtros', '<div id="mantGrid" class="mant-grid"></div>') +
       '<div class="grid g2">' +
-        tarjeta(3, '', 'Motivos de paradas y trabajos de turno', 'Horas por motivo · las paradas con su % del tiempo en paradas · los trabajos de turno son tareas necesarias y planificadas del turno, no paradas', lienzo('cMot', 300) + '<div class="ley-motivos" id="leyMot"></div>') +
-        tarjeta(4, '', 'Lectura de paradas y trabajos de turno', '', '<div id="lecturaMot" class="lectura"></div>') +
-      '</div>';
+        tarjeta(3, '', 'Motivos de parada', 'Horas por motivo y su % del tiempo en paradas', lienzo('cMot', 300) + '<div class="ley-motivos" id="leyMot"></div>') +
+        tarjeta(4, '', 'Lectura de paradas', '', '<div id="lecturaMot" class="lectura"></div>') +
+      '</div>' +
+      tarjeta(5, '', 'Jornadas por operario', 'Turno declarado contra lo registrado y justificado en el período · las horas extra se cuentan aparte', '<div id="tablaJor" class="tabla-scroll"></div>');
   },
   actualizar() {
     const M = App.M;
@@ -380,58 +381,61 @@ const VEquipo = {
     const opsH = Array.from(Datos.sumaPor(regs, 'operario', x => x.hh).entries()).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).map(x => x[0]);
     const efec = opsH.map(op => regs.filter(x => x.operario === op).reduce((s, x) => s + x.efectivas, 0));
     const ppa = opsH.map(op => regs.filter(x => x.operario === op && x.perdida).reduce((s, x) => s + x.horas, 0));
-    const ptu = opsH.map(op => regs.filter(x => x.operario === op && x.turno).reduce((s, x) => s + x.horas, 0));
     Graficos.render('oper', $('#cOper'), 'apilado', {
       etiquetas: opsH,
-      series: [{ nombre: 'Trabajo en OT', color: T.serie[0], valores: efec }, { nombre: 'Trabajos del turno', color: T.serie[4], valores: ptu }, { nombre: 'En paradas', color: T.motivo.Incidencia, valores: ppa }],
-      etiquetaFin: j => { const t = efec[j] + ptu[j] + ppa[j]; return fmt0(t) + ' h' + (ppa[j] >= 0.1 ? ' · ' + fmtPct(ppa[j] / t) + ' en paradas' : ''); },
+      series: [{ nombre: 'Trabajo en OT', color: T.serie[0], valores: efec }, { nombre: 'En paradas', color: T.motivo.Incidencia, valores: ppa }],
+      etiquetaFin: j => { const t = efec[j] + ppa[j]; return fmt0(t) + ' h' + (ppa[j] >= 0.1 ? ' · ' + fmtPct(ppa[j] / t) + ' en paradas' : ''); },
       etiquetaSeg: (i, j, v) => fmt0(v) + ' h',
       formatoTip: dp => fmtH(dp.parsed.x),
-      extraTip: dp => { const j = dp.dataIndex; const x = perd.get(opsH[j]); return 'Total ' + fmtH(efec[j] + ptu[j] + ppa[j]) + '<br>Trabajo efectivo ' + fmtH(efec[j] + ptu[j]) + ' (OT ' + fmtH(efec[j]) + ' + turno ' + fmtH(ptu[j]) + ')<br>Paradas ' + fmtH(ppa[j]) + (x ? ' · ' + x.medidas + ' tramos' : ''); },
+      extraTip: dp => { const j = dp.dataIndex; const x = perd.get(opsH[j]); return 'Total ' + fmtH(efec[j] + ppa[j]) + '<br>Trabajo efectivo ' + fmtH(efec[j]) + '<br>Paradas ' + fmtH(ppa[j]) + (x ? ' · ' + x.medidas + ' tramos' : ''); },
       onClick: op => Filtros.alternar('operario', op)
     });
     const hP = ppa.reduce((a, x) => a + x, 0);
     const dem = regs.filter(x => x.demora);
     const hD = dem.reduce((a, x) => a + x.horas, 0);
     const notaExt = ext.length ? ' <b>Operario «Tercero»</b>: ' + ext.length + ' tramos, ' + fmt1(ext.reduce((a, x) => a + x.horas, 0)) + ' h, fuera de las métricas del taller.' : '';
-    const hTu = ptu.reduce((a, x) => a + x, 0);
-    $('#notaPerd').innerHTML = '<b>Trabajos del turno</b> (' + fmt1(hTu) + ' h): trabajo de rutina, necesario y planificado del turno; no es parada ni tiempo de OT. <b>En paradas</b> (' + fmt1(hP) + ' h): tramos con un motivo de parada (avería, interrupción, sin insumos, sin repuesto, mantenimiento), que ya indican cuánto duró la parada. Cambiar de OT no cuenta como parada.' +
+    $('#notaPerd').innerHTML = '<b>En paradas</b> (' + fmt1(hP) + ' h): tramos con un motivo de parada (avería, interrupción, sin insumos, sin repuesto, mantenimiento), que ya indican cuánto duró la parada. Cambiar de OT no cuenta como parada.' +
       (dem.length ? ' <b>Demora de terceros</b>: ' + dem.length + ' registros, ' + fmt1(hD) + ' h; se muestran aparte y no suman a las horas-hombre.' : '') + notaExt + ' Se configura por motivo en Admin › Catálogos.';
 
     this.mantenimiento();
+    this.jornadas(F, r);
 
     const paradas = regs.filter(Datos.esParada);
-    const turnos = regs.filter(x => x.turno);
     const hPorMot = Datos.sumaPor(paradas, 'motivo', x => x.horas);
-    const nPorMot = Datos.sumaPor(paradas.concat(turnos), 'motivo');
+    const nPorMot = Datos.sumaPor(paradas, 'motivo');
     const mot = Array.from(hPorMot.entries()).sort((a, b) => b[1] - a[1]);
-    const motTu = Array.from(Datos.sumaPor(turnos, 'motivo', x => x.horas).entries()).sort((a, b) => b[1] - a[1]);
-    const todosMot = mot.concat(motTu);
-    const esTu = i => i >= mot.length;
     const tipoDe = new Map(paradas.map(x => [x.motivo, x.tipoMotivo]));
     const n = paradas.length;
     const hT = mot.reduce((a, x) => a + x[1], 0);
     let acum = 0;
     const acumulado = mot.map(x => (acum += x[1]) / (hT || 1));
     Graficos.render('mot', $('#cMot'), 'barrasH', {
-      etiquetas: todosMot.map(x => x[0]), valores: todosMot.map(x => x[1]), colores: todosMot.map((x, i) => esTu(i) ? T.serie[4] : T.motivo[tipoDe.get(x[0])] || T.motivo.Otro),
-      serie: 'Horas', etiquetaDentro: i => fmt1(todosMot[i][1]) + ' h', etiqueta: i => (esTu(i) ? '' : fmtPct(hT ? todosMot[i][1] / hT : 0) + ' · ') + fmt0(nPorMot.get(todosMot[i][0])) + (nPorMot.get(todosMot[i][0]) === 1 ? ' reg.' : ' regs.'),
+      etiquetas: mot.map(x => x[0]), valores: mot.map(x => x[1]), colores: mot.map(x => T.motivo[tipoDe.get(x[0])] || T.motivo.Otro),
+      serie: 'Horas', etiquetaDentro: i => fmt1(mot[i][1]) + ' h', etiqueta: i => fmtPct(hT ? mot[i][1] / hT : 0) + ' · ' + fmt0(nPorMot.get(mot[i][0])) + (nPorMot.get(mot[i][0]) === 1 ? ' reg.' : ' regs.'),
       formatoTip: dp => fmtH(dp.parsed.x),
-      extraTip: dp => esTu(dp.dataIndex) ? 'Trabajo de turno: tarea necesaria y planificada del turno; no es parada ni tiempo de OT.<br>Registros: ' + fmt0(nPorMot.get(todosMot[dp.dataIndex][0])) : 'Tipo: ' + esc(tipoDe.get(mot[dp.dataIndex][0]) || '–') + '<br>Registros: ' + fmt0(nPorMot.get(mot[dp.dataIndex][0])) + '<br>Acumulado de paradas: ' + fmtPct(acumulado[dp.dataIndex])
+      extraTip: dp => 'Tipo: ' + esc(tipoDe.get(mot[dp.dataIndex][0]) || '–') + '<br>Registros: ' + fmt0(nPorMot.get(mot[dp.dataIndex][0])) + '<br>Acumulado de paradas: ' + fmtPct(acumulado[dp.dataIndex])
     });
     const tiposMot = Array.from(new Set(mot.map(x => tipoDe.get(x[0])))).filter(Boolean);
-    $('#leyMot').innerHTML = tiposMot.map(tp => chip('Parada · ' + tp, T.motivo[tp] || T.motivo.Otro)).join('') + (motTu.length ? chip('Trabajo de turno', T.serie[4]) : '');
+    $('#leyMot').innerHTML = tiposMot.map(tp => chip('Parada · ' + tp, T.motivo[tp] || T.motivo.Otro)).join('');
     const hhTot = regs.reduce((a, x) => a + x.hh, 0);
     const porOp = Array.from(Datos.sumaPor(paradas, 'operario', x => x.horas).entries()).sort((a, b) => b[1] - a[1]);
     const demPorMot = Array.from(Datos.sumaPor(dem, 'motivo', x => x.horas).entries());
-    const hTur = turnos.reduce((a, x) => a + x.horas, 0);
-    $('#lecturaMot').innerHTML = (n || turnos.length) ? (
+    $('#lecturaMot').innerHTML = n ? (
       '<div class="lect-num"><b class="num">' + fmt1(hT) + ' h</b><span>en paradas · <b>' + fmtPct(hhTot ? hT / hhTot : 0) + '</b> de las horas-hombre registradas (' + n + ' registros)</span></div>' +
-      (turnos.length ? '<p><b>Trabajos del turno</b>: ' + fmt1(hTur) + ' h (' + fmtPct(hhTot ? hTur / hhTot : 0) + ' de las horas-hombre, ' + turnos.length + ' registros). Es trabajo de rutina: no influye en las paradas ni en los tiempos de trabajo de las OT.</p>' : '') +
       (mot.length ? '<p>Principal: <b>' + esc(mot[0][0]) + '</b> con ' + fmt1(mot[0][1]) + ' h (' + fmtPct(mot[0][1] / hT) + ' del tiempo en paradas).</p>' : '') +
       (porOp.length ? '<p>Operario con más horas en parada: <b>' + esc(porOp[0][0]) + '</b> (' + fmt1(porOp[0][1]) + ' h).</p>' : '') +
       (demPorMot.length ? '<p>Demora de terceros (aparte): ' + demPorMot.map(x => '<b>' + esc(x[0]) + '</b> ' + fmt1(x[1]) + ' h').join(' · ') + '.</p>' : '')
     ) : vacio('Sin paradas registradas en el período');
+  },
+  jornadas(F, r) {
+    const box = $('#tablaJor');
+    if (!box) return;
+    const filas = JornadaUI.resumenOperarios(App.M, F, r);
+    if (!filas.length) { box.innerHTML = vacio('Sin jornadas declaradas en el período'); return; }
+    const pct = x => x.decl ? fmtPct(Math.min(1, (x.reg + x.just) / x.decl)) : '–';
+    box.innerHTML = '<table class="tabla"><thead><tr><th>Operario</th><th class="n">Días</th><th class="n">Turno declarado</th><th class="n">Registrado</th><th class="n">Justificado</th><th class="n">Por validar</th><th class="n">Sin justificar</th><th class="n">Cubierto</th><th class="n">Extra aprobada</th><th class="n">Extra pendiente</th></tr></thead><tbody>' +
+      filas.map(x => '<tr><td>' + esc(x.operario) + '</td><td class="n num">' + x.dias + '</td><td class="n num">' + fmt1(x.decl) + ' h</td><td class="n num">' + fmt1(x.reg) + ' h</td><td class="n num">' + fmt1(x.just) + ' h</td><td class="n num">' + (x.pend ? fmt1(x.pend) + ' h' : '–') + '</td><td class="n num' + (x.sin >= 0.5 ? ' txt-mal' : '') + '">' + (x.sin ? fmt1(x.sin) + ' h' : '–') + '</td><td class="n num"><b>' + pct(x) + '</b></td><td class="n num">' + (x.extraA ? fmt1(x.extraA) + ' h' : '–') + '</td><td class="n num' + (x.extraP ? ' txt-warn' : '') + '">' + (x.extraP ? fmt1(x.extraP) + ' h' : '–') + '</td></tr>').join('') +
+      '</tbody></table><p class="nota">Cubierto = (registrado + justificado aprobado) ÷ turno declarado. «Sin justificar» suma los huecos de 10 min o más dentro del turno, incluidos los rechazados. El tiempo fuera del turno es extra y no entra en estos porcentajes.</p>';
   },
   mantenimiento() {
     const M = App.M;
@@ -643,7 +647,7 @@ const Modal = {
     p.innerHTML = '<button class="btn ghost icon cerrar" data-cerrar aria-label="Cerrar">' + ICON.cerrar + '</button>' + html;
     m.classList.add('on');
     m.setAttribute('aria-hidden', 'false');
-    $$('[data-cerrar]', m).forEach(b => b.onclick = () => this.cerrar());
+    $$('[data-cerrar]', m).forEach(b => b.onclick = () => { if (!p.classList.contains('bloqueado')) this.cerrar(); });
     return p;
   },
   cerrar() {
@@ -653,10 +657,108 @@ const Modal = {
   }
 };
 
-function mostrarCalidad() {
-  const q = App.M.calidad;
-  const porHoja = {};
-  q.forEach(x => { (porHoja[x.hoja] = porHoja[x.hoja] || []).push(x); });
-  Modal.abrir('<h2>Calidad de datos</h2><p class="muted">Detectado automáticamente al leer la planilla. El tablero corrige errores de tipeo (Derscarga, Talle Cevil, Mantenimietno, Paso termiando) sin modificar la planilla.</p>' +
-    (q.length ? Object.keys(porHoja).map(h => '<h4>' + esc(h) + ' <small>(' + porHoja[h].length + ')</small></h4><ul class="calidad">' + porHoja[h].map(x => '<li><span class="num">Fila ' + x.fila + '</span>' + esc(x.problema) + '</li>').join('') + '</ul>').join('') : '<p>Sin observaciones.</p>'));
-}
+const Calidad = {
+  pendientes() { return App.M.calidad.filter(x => !App.M.omitidos.has(Datos.claveCalidad(x))); },
+  omitidas() { return App.M.calidad.filter(x => App.M.omitidos.has(Datos.claveCalidad(x))); },
+  otDe(x) {
+    const j = x.cab.findIndex(h => /^n.?\s*ot/i.test(String(h).trim()));
+    const id = j >= 0 ? String(x.valores[j] || '').trim().toUpperCase() : '';
+    return id && App.M.ots.some(o => o.id === id) ? id : '';
+  },
+  lista() {
+    const q = this.pendientes();
+    const om = this.omitidas();
+    const edita = puede('catalogo.editar');
+    const item = (x, i, omit) => {
+      const k = Datos.claveCalidad(x);
+      const info = omit ? App.M.omitidos.get(k) : null;
+      return '<li class="cq-item' + (omit ? ' omit' : '') + '"><span class="num">Fila ' + x.fila + '</span><div class="cq-txt">' + esc(x.problema) +
+        (info ? '<small>Dado por alto por ' + esc(info.usuario) + (info.fecha ? ' · ' + esc(info.fecha) : '') + ': ' + esc(info.motivo) + '</small>' : '') + '</div>' +
+        '<div class="cq-acc"><button class="btn sm" data-cq="ver" data-i="' + i + '" data-o="' + (omit ? 1 : 0) + '">' + (edita ? ICON.editar + 'Ver y corregir' : ICON.ojo + 'Ver registro') + '</button>' +
+        (edita ? (omit ? '<button class="btn sm ghost" data-cq="rest" data-i="' + i + '" data-o="1">Restaurar</button>' : '<button class="btn sm ghost" data-cq="omit" data-i="' + i + '" data-o="0">Dar por alto</button>') : '') + '</div></li>';
+    };
+    const grupo = (arr, omit) => {
+      const porHoja = {};
+      arr.forEach((x, i) => { (porHoja[x.hoja] = porHoja[x.hoja] || []).push([x, i]); });
+      return Object.keys(porHoja).map(h => '<h4>' + esc(h) + ' <small>(' + porHoja[h].length + ')</small></h4><ul class="calidad">' + porHoja[h].map(z => item(z[0], z[1], omit)).join('') + '</ul>').join('');
+    };
+    const p = Modal.abrir('<h2>Calidad de datos</h2><p class="muted">Detectado automáticamente al leer la planilla. El tablero corrige errores de tipeo (Derscarga, Talle Cevil, Mantenimietno, Paso termiando) sin modificar la planilla. Abrí cada observación para ver el registro, corregirlo en la planilla o darlo por alto.</p>' +
+      (q.length ? grupo(q, false) : '<p>Sin observaciones pendientes.</p>') +
+      (om.length ? '<details class="cq-omit"><summary>Dadas por alto (' + om.length + ')</summary>' + grupo(om, true) + '</details>' : ''));
+    $$('[data-cq]', p).forEach(b => b.onclick = () => {
+      const x = (b.dataset.o === '1' ? om : q)[Number(b.dataset.i)];
+      if (b.dataset.cq === 'ver') this.ver(x);
+      else if (b.dataset.cq === 'omit') this.omitir(x);
+      else this.restaurar(x, b);
+    });
+  },
+  async enviar(accion, datos, btn, msj) {
+    btn.disabled = true;
+    btn.classList.add('cargando');
+    try {
+      const r = await api(accion, datos);
+      toast(msj(r), 'ok', 3000);
+      await cargar(true, true);
+      this.lista();
+    } catch (er) {
+      if (er.auth === false) return salir(er.message);
+      toast(er.message, 'bad', 7000);
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('cargando');
+    }
+  },
+  claves(x) {
+    const p = Datos.clave(x.problema);
+    if (/^otdemantenimiento/.test(p)) return /otmant/;
+    if (/^tramode|^horadeinicio/.test(p)) return /^hora/;
+    if (/^fecha/.test(p)) return /^fecha$/;
+    if (/^tipodetrabajo/.test(p)) return /^tipodetrabajo/;
+    if (/noexisteenelmaestro|repetido|sinnde?ot|sinnot/.test(p)) return /^n.?ot$|^not$/;
+    return null;
+  },
+  ver(x) {
+    const edita = puede('catalogo.editar');
+    const foco = this.claves(x);
+    const n = Math.max(x.cab.length, x.valores.length);
+    const ot = this.otDe(x);
+    let campos = '';
+    for (let j = 0; j < n; j++) {
+      const h = String(x.cab[j] || 'Columna ' + (j + 1)).trim();
+      const v = String(x.valores[j] == null ? '' : x.valores[j]);
+      campos += '<label class="campo-f' + (foco && foco.test(Datos.clave(h)) ? ' cq-foco' : '') + '"><span>' + esc(h) + '</span>' + (edita ? (v.length > 60 ? '<textarea rows="2" data-col="' + j + '">' + esc(v) + '</textarea>' : '<input data-col="' + j + '" value="' + esc(v) + '">') : '<div class="cq-val">' + (esc(v) || '–') + '</div>') + '</label>';
+    }
+    const p = Modal.abrir('<h2>' + esc(x.hoja) + ' · fila ' + x.fila + '</h2><p class="cq-prob">' + esc(x.problema) + '</p>' +
+      (edita ? '<p class="muted">Corregí solo lo necesario. Fechas como dd/mm/aaaa y horas como hh:mm. Se guarda en la planilla y queda en la auditoría.</p>' : '') +
+      '<form id="fCq" class="form" novalidate>' + campos +
+      '<div class="acciones ancho"><button type="button" class="btn ghost" id="cqVolver">Volver</button>' + (ot ? '<button type="button" class="btn ghost" id="cqOT">' + ICON.ojo + 'Abrir OT ' + esc(ot) + '</button>' : '') +
+      (edita ? '<button type="button" class="btn ghost" id="cqOmit">Dar por alto</button><button class="btn pri" id="cqOk">' + ICON.ok + 'Guardar corrección</button>' : '') + '</div></form>');
+    $('#cqVolver', p).onclick = () => this.lista();
+    const f1 = $('.cq-foco', p);
+    if (f1) { f1.scrollIntoView({ block: 'center' }); const el = $('[data-col]', f1); if (el) el.focus({ preventScroll: true }); }
+    if ($('#cqOT', p)) $('#cqOT', p).onclick = () => { Modal.cerrar(); Drawer.ot(ot); };
+    if (!edita) return;
+    $('#cqOmit', p).onclick = () => this.omitir(x);
+    $('#fCq', p).onsubmit = e => {
+      e.preventDefault();
+      const cambios = $$('[data-col]', p).map(el => ({ col: Number(el.dataset.col), valor: el.value.trim() })).filter(c => c.valor !== String(x.valores[c.col] == null ? '' : x.valores[c.col]).trim());
+      if (!cambios.length) return toast('No hay cambios para guardar', 'warn', 2500);
+      this.enviar('filaCorregir', { hoja: x.hoja, fila: x.fila, firma: x.firma, cambios }, $('#cqOk', p), r => r.cambios ? 'Fila corregida (' + r.cambios + (r.cambios === 1 ? ' campo)' : ' campos)') : 'Sin cambios');
+    };
+  },
+  omitir(x) {
+    const p = Modal.abrir('<h2>Dar por alto</h2><p class="cq-prob">' + esc(x.hoja) + ' · fila ' + x.fila + ' · ' + esc(x.problema) + '</p><p class="muted">Deja de contarse como observación para todos los usuarios. Si la fila se modifica, la observación vuelve a aparecer.</p><form id="fOm" class="form" novalidate><label class="campo-f ancho"><span>Motivo</span><textarea id="omMot" rows="2" maxlength="300" required placeholder="Ej.: el tramo de 13 h es correcto, fue una jornada extendida"></textarea></label><div class="acciones ancho"><button type="button" class="btn ghost" id="omVolver">Volver</button><button class="btn pri" id="omOk">' + ICON.ok + 'Dar por alto</button></div></form>');
+    $('#omVolver', p).onclick = () => this.lista();
+    $('#fOm', p).onsubmit = e => {
+      e.preventDefault();
+      const motivo = $('#omMot', p).value.trim();
+      if (!motivo) return toast('Indicá el motivo', 'warn', 2500);
+      this.enviar('calidadOmitir', { clave: Datos.claveCalidad(x), hoja: x.hoja, fila: x.fila, problema: x.problema, motivo }, $('#omOk', p), () => 'Observación dada por alto');
+    };
+  },
+  restaurar(x, btn) {
+    this.enviar('calidadOmitir', { clave: Datos.claveCalidad(x), quitar: true }, btn, () => 'Observación restaurada');
+  }
+};
+
+function mostrarCalidad() { Calidad.lista(); }

@@ -992,3 +992,44 @@ body.editando-textos .tx-ed { display: inline-flex; animation: aparecer .3s var(
 .kpi-cum .tx-ed { right: auto; left: calc(100% - 150px); }
 body.editando-textos .card-h, body.editando-textos .kpi { outline: 1px dashed var(--accent-soft); outline-offset: 2px; }
 .card-h h3 .ayuda { font-style: normal; }
+.cq-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.cq-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.cq-txt small { color: var(--muted); font-size: .72rem; }
+.cq-acc { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.cq-item.omit { opacity: .75; }
+.cq-omit { margin-top: 14px; }
+.cq-omit summary { cursor: pointer; font-weight: 700; color: var(--muted); }
+.cq-prob { padding: 8px 12px; border-radius: 10px; background: var(--warn-soft, var(--panel-2)); font-weight: 600; }
+.cq-val { padding: 8px 10px; border-radius: 8px; background: var(--panel-2); min-height: 36px; overflow-wrap: anywhere; }
+#fCq { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+@media (max-width: 640px) { .cq-item { grid-template-columns: auto minmax(0, 1fr); } .cq-acc { grid-column: 1 / -1; justify-content: flex-start; } }
+.cq-foco span { color: var(--warn); }
+.cq-foco input, .cq-foco textarea, .cq-foco .cq-val { border-color: var(--warn) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); }
+.jz-grid { margin-bottom: 18px; }
+.g1 { grid-template-columns: minmax(0, 1fr); }
+.jz-hoy { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 16px; padding: 12px 14px; border-radius: 12px; background: var(--panel-2); margin-bottom: 6px; }
+.jz-kv { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.jz-kv span { font-size: .66rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.jz-kv b { font-size: .92rem; overflow-wrap: anywhere; }
+.jz-bot { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.jz-h { margin: 14px 0 6px; font-size: .8rem; }
+.jz-h small { color: var(--muted); font-weight: 600; }
+.jz-fila { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.jz-fila .fb-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.jz-fila .fb-txt b { font-size: .82rem; overflow-wrap: anywhere; }
+.jz-fila .fb-txt small { font-size: .72rem; color: var(--muted); overflow-wrap: anywhere; }
+.jz-fila.vencido { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.jz-acc { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.jz-est { font-size: .66rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); white-space: nowrap; }
+.jz-gps { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); font-weight: 600; font-size: .85rem; }
+.jz-gps.ok { color: var(--ok); }
+.jz-gps.mal { color: var(--warn); }
+.jz-gps .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: girar .8s linear infinite; flex: none; }
+@keyframes girar { to { transform: rotate(360deg); } }
+#nav a.con-alerta { position: relative; }
+#nav a.con-alerta::after { content: attr(data-n); position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--bad); color: #fff; font-size: .6rem; font-weight: 800; display: flex; align-items: center; justify-content: center; line-height: 1; }
+.tabla-scroll { overflow-x: auto; }
+@media (max-width: 640px) { .jz-fila { grid-template-columns: auto minmax(0, 1fr); } .jz-fila > .btn, .jz-fila .jz-acc, .jz-fila .jz-est { grid-column: 1 / -1; justify-self: start; } }
+.tabla td.n, .tabla th.n { text-align: right; }
+.jz-hoy > p { grid-column: 1 / -1; margin: 0; }
+#nav a.con-alerta::after { top: -2px; right: -4px; }

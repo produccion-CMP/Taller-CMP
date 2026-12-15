@@ -76,7 +76,7 @@ const Informes = (() => {
       lugar: ['dona', { etiquetas: lug.map(x => x[0]), valores: lug.map(x => x[1]), colores: lug.map((x, i) => [T.serie[0], T.serie[1], T.serie[4], T.serie[3]][i] || T.motivo.Otro) }, 260, lug],
       opEstado: ['apilado', { etiquetas: opsE, series: Datos.ESTADOS.filter(e => ots.some(o => o.estado === e)).map(e => ({ nombre: e, color: T.estado[e], valores: opsE.map(o2 => ots.filter(o => o.operario === o2 && o.estado === e).length) })), etiquetaFin: j => promE[j] == null ? '' : 'x̄ ' + fmt1(promE[j]) + ' d' }, 300],
       top: ['barrasH', { etiquetas: top.map(x => x[0]), valores: top.map(x => x[1]), colores: top.map(x => { const o = otMap.get(x[0]); return Graficos.colorGrupo(o ? o.grupo : 'Agro', T); }), etiqueta: i => fmt0(top[i][1]) + ' h · ' + fmtPct(totH ? top[i][1] / totH : 0) }, 320],
-      operarios: ['apilado', { etiquetas: op.map(x => x[0]), series: [{ nombre: 'Trabajo en OT', color: T.serie[0], valores: op.map(x => regs.filter(r => r.operario === x[0]).reduce((t, r) => t + r.efectivas, 0)) }, { nombre: 'Trabajos del turno', color: T.serie[4], valores: op.map(x => regs.filter(r => r.operario === x[0] && r.turno).reduce((t, r) => t + r.horas, 0)) }, { nombre: 'En paradas', color: T.motivo.Incidencia, valores: op.map(x => (perd.get(x[0]) || { tramo: 0 }).tramo) }], etiquetaSeg: (i, j, v) => fmt0(v) + ' h', etiquetaFin: j => fmt0(regs.filter(r => r.operario === op[j][0]).reduce((t, r) => t + r.hh, 0)) + ' h' }, 300],
+      operarios: ['apilado', { etiquetas: op.map(x => x[0]), series: [{ nombre: 'Trabajo en OT', color: T.serie[0], valores: op.map(x => regs.filter(r => r.operario === x[0]).reduce((t, r) => t + r.efectivas, 0)) }, { nombre: 'En paradas', color: T.motivo.Incidencia, valores: op.map(x => (perd.get(x[0]) || { tramo: 0 }).tramo) }], etiquetaSeg: (i, j, v) => fmt0(v) + ' h', etiquetaFin: j => fmt0(regs.filter(r => r.operario === op[j][0]).reduce((t, r) => t + r.hh, 0)) + ' h' }, 300],
       motivos: ['barrasH', { etiquetas: mot.map(x => x[0]), valores: mot.map(x => x[1]), colores: mot.map(x => T.motivo[tipoMot.get(x[0])] || T.motivo.Otro), etiqueta: i => fmt1(mot[i][1]) + ' h · ' + fmtPct(hMot ? mot[i][1] / hMot : 0) }, 320],
       paradas,
       tipoMot, topIds: top.map(x => x[0]), otMap
@@ -153,7 +153,7 @@ const Informes = (() => {
           h += secc('Concentración de horas-hombre (top 8 OT)') + img('top', 'Top OT por horas') +
             tabla(['OT', 'Descripción', 'Equipo'], G.topIds.map(id => { const o = G.otMap.get(id); return [esc(id), esc(o ? o.desc : 'Sin maestro'), esc(o ? o.equipo : '')]; }));
           break;
-        case 'operarios': h += secc('Horas-hombre: trabajo efectivo vs paradas') + img('operarios', 'Horas por operario') + '<p style="' + S.p + 'margin-top:6px;">Trabajos del turno: trabajo de rutina planificado, no es parada ni tiempo de OT. En paradas: horas de los tramos con un motivo de parada (avería, interrupción, sin insumos, sin repuesto, mantenimiento).</p>'; break;
+        case 'operarios': h += secc('Horas-hombre: trabajo efectivo vs paradas') + img('operarios', 'Horas por operario') + '<p style="' + S.p + 'margin-top:6px;">En paradas: horas de los tramos con un motivo de parada (avería, interrupción, sin insumos, sin repuesto, mantenimiento).</p>'; break;
         case 'maquinas': {
           const conf = new Map(M.mantenimiento.map(x => [x.maquina, x]));
           const maqs = (M.competencias.maquinas.length ? M.competencias.maquinas : M.form.maquinas).filter(m => Datos.clave(m) !== 'ninguna');
@@ -168,7 +168,7 @@ const Informes = (() => {
         case 'motivos': {
           const inc = G.paradas.filter(x => x.tipoMotivo === 'Incidencia').length;
           h += secc('Motivos de parada') + img('motivos', 'Motivos de parada') +
-            '<p style="font-size:12px;margin:6px 0;">Horas registradas en parada: ' + fmt1(G.paradas.reduce((a, x) => a + x.horas, 0)) + ' h en ' + G.paradas.length + ' registros (' + inc + ' por incidencias). Trabajos del turno (rutina, no parada): ' + fmt1(G.regs.filter(x => x.turno).reduce((a, x) => a + x.horas, 0)) + ' h. Cambiar de OT no cuenta como parada; la demora de terceros se informa aparte (' + fmt1(G.regs.filter(x => x.demora).reduce((a, x) => a + x.horas, 0)) + ' h).</p>';
+            '<p style="font-size:12px;margin:6px 0;">Horas registradas en parada: ' + fmt1(G.paradas.reduce((a, x) => a + x.horas, 0)) + ' h en ' + G.paradas.length + ' registros (' + inc + ' por incidencias). Cambiar de OT no cuenta como parada; la demora de terceros se informa aparte (' + fmt1(G.regs.filter(x => x.demora).reduce((a, x) => a + x.horas, 0)) + ' h).</p>';
           break;
         }
         case 'competencias': {
@@ -195,7 +195,7 @@ const Informes = (() => {
             fmtFC(o.fecha), esc(o.sinId ? 'Sin N°' : o.id), esc(o.desc), esc(o.sector), esc(o.tipo), esc(o.operario), punto(o.estado, T.estado[o.estado] || '#8e8e93'), o.hh ? fmt1(o.hh) : '–']), [7]);
           break;
         case 'calidad':
-          h += secc('Observaciones de calidad de datos') + (M.calidad.length ? tabla(['Hoja', 'Fila', 'Observación'], M.calidad.map(x => [esc(x.hoja), String(x.fila), esc(x.problema)]), [1]) : '<p style="' + S.p + '">Sin observaciones.</p>');
+          h += secc('Observaciones de calidad de datos') + (Calidad.pendientes().length ? tabla(['Hoja', 'Fila', 'Observación'], Calidad.pendientes().map(x => [esc(x.hoja), String(x.fila), esc(x.problema)]), [1]) : '<p style="' + S.p + '">Sin observaciones.</p>');
           break;
       }
     });

@@ -8,12 +8,11 @@ const Datos = (() => {
   const ESTADOS = ['Entregado', 'En curso', 'Pendiente', 'No entregado'];
   const CRITICIDADES = ['Alta', 'Media', 'Baja'];
   const ESTADOS_PASO = ['Pendiente', 'En curso', 'Terminado'];
-  const COMPUTOS = ['Trabajo', 'Trabajo fuera de OT', 'Parada', 'Demora de tercero'];
+  const COMPUTOS = ['Trabajo', 'Parada', 'Demora de tercero'];
   function computoDefecto(motivo, tipo) {
     const k = clave(motivo);
     if (clave(tipo) === 'finalizacion' || /^trabajofinalizado|^pasoterm|^findejornada|^pausa$/.test(k)) return 'Trabajo';
     if (/^trabajodetercero/.test(k)) return 'Demora de tercero';
-    if (/^trabajosdelturno/.test(k)) return 'Trabajo fuera de OT';
     return 'Parada';
   }
   const esParada = r => r.computo === 'Parada';
@@ -104,10 +103,25 @@ const Datos = (() => {
     return m ? (SUFIJO_TIPO[m[1]] || '') : '';
   }
 
+  function firmaFila(fila) {
+    const v = (fila || []).map(x => String(x == null ? '' : x).trim());
+    while (v.length && !v[v.length - 1]) v.pop();
+    const t = v.join('\u0001');
+    let h = 5381;
+    for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
+    return h.toString(36) + '-' + t.length.toString(36);
+  }
+
+  function claveCalidad(x) { return x.hoja + '|' + x.firma + '|' + clave(x.problema); }
+
   function normalizar(crudo) {
     const H = crudo.hojas || {};
     const calidad = [];
-    const nota = (hoja, fila, problema) => calidad.push({ hoja, fila, problema });
+    const nota = (hoja, fila, problema) => {
+      const t = H[hoja] || [];
+      const f = t[fila - 1] || [];
+      calidad.push({ hoja, fila, problema, cab: (t[0] || []).slice(), valores: f.slice(), firma: firmaFila(f) });
+    };
 
     const ots = [];
     const otPorId = new Map();
@@ -138,7 +152,8 @@ const Datos = (() => {
           horasEst: (() => { const n = Number(limpio(val(f, c.horasEst)).replace(/\./g, '').replace(',', '.')); return limpio(val(f, c.horasEst)) && isFinite(n) ? n : null; })(),
           fechaReq: parseFecha(val(f, c.fechaReq))
         };
-        o.abierta = o.estado !== 'Entregado';
+        o.entregada = o.estado === 'Entregado';
+        o.abierta = o.estado !== 'Entregado' && o.estado !== 'No entregado';
         if (!id && fecha && limpio(val(f, c.lugar))) nota('O.T. Taller de YB', i + 2, 'Fila completa pero sin N° de OT');
         if (clave(tipoCrudo) === 'mantenimietno') nota('O.T. Taller de YB', i + 2, 'Tipo de trabajo mal escrito («Mantenimietno»)');
         if (id && otPorId.has(id)) nota('O.T. Taller de YB', i + 2, 'N° de OT repetido: ' + id);
@@ -165,7 +180,7 @@ const Datos = (() => {
       const c = columnas(tReg[0], {
         ot: ['not'], asignado: ['operarioasignado'], sector: ['sector'], tipo: ['tipodetrabajo'], maquina: ['maquinausada'],
         operario: ['operario'], fecha: ['fecha'], ini: ['horainicio', 'horaincio'], avance: ['descripciondeavance'],
-        fin: ['horaparada'], motivo: ['motivoparada'], lugar: ['lugardetrabajo'], paso: ['paso']
+        fin: ['horaparada'], motivo: ['motivoparada'], lugar: ['lugardetrabajo'], paso: ['paso'], control: ['control']
       });
       tReg.slice(1).forEach((f, i) => {
         if (vacia(f)) return;
@@ -184,7 +199,10 @@ const Datos = (() => {
         const motivo = corregir('motivo', val(f, c.motivo));
         const o = otPorId.get(ot);
         if (ot && !o) nota('RegistroProgresoDiario', i + 2, 'OT ' + ot + ' no existe en el maestro de OT');
+        const control = limpio(val(f, c.control));
+        if (control && !/^justificacion/i.test(clave(control))) nota('RegistroProgresoDiario', i + 2, 'Control de hora: ' + control);
         const r = {
+          control,
           ot, fecha, ini, fin, horas,
           grupo: o ? o.grupo : grupoDe(ot, ''),
           asignado: limpio(val(f, c.asignado)) || (o ? o.operario : ''),
@@ -202,9 +220,8 @@ const Datos = (() => {
         r.externo = clave(r.operario) === 'tercero';
         r.perdida = r.computo === 'Parada';
         r.demora = r.computo === 'Demora de tercero';
-        r.turno = r.computo === 'Trabajo fuera de OT';
         r.efectivas = r.computo === 'Trabajo' ? horas : 0;
-        r.maqH = r.computo === 'Trabajo' || r.turno ? horas : 0;
+        r.maqH = r.computo === 'Trabajo' ? horas : 0;
         r.hh = r.demora ? 0 : horas;
         registros.push(r);
         if (o) {
@@ -263,7 +280,21 @@ const Datos = (() => {
       const op = limpio(f[1]);
       const a = parseHora(val(f, 2));
       const z = parseHora(val(f, 3));
-      if (fe && op && a != null && z != null) jornadas.set(fe.getTime() + '|' + op, { ini: a, fin: z < a ? z + 1440 : z });
+      if (!(fe && op && a != null && z != null)) return;
+      const fin = z <= a ? z + 1440 : z;
+      let cierre = parseHora(val(f, 6));
+      if (cierre != null && cierre < a - 60) cierre += 1440;
+      const extraH = Number(String(val(f, 8)).replace(',', '.')) || 0;
+      jornadas.set(fe.getTime() + '|' + op, { fecha: fe, operario: op, ini: a, fin, cierre, ubicacion: limpio(val(f, 7)), extraH, estadoExtra: limpio(val(f, 9)), validoExtra: limpio(val(f, 10)), controlCierre: limpio(val(f, 11)) });
+    });
+    const justificaciones = [];
+    (H['Justificaciones'] || []).slice(1).forEach(f => {
+      const fe = parseFecha(val(f, 1));
+      const a = parseHora(val(f, 3));
+      const z = parseHora(val(f, 4));
+      const id = limpio(f[0]);
+      if (!id || !fe || a == null || z == null) return;
+      justificaciones.push({ id, fecha: fe, operario: limpio(f[2]), desde: a, hasta: z, horas: (z - a) / 60, motivo: limpio(val(f, 6)), detalle: limpio(val(f, 7)), ot: idOT(val(f, 8)), estado: limpio(val(f, 9)) || 'Pendiente', registro: limpio(val(f, 10)), registrado: limpio(val(f, 11)), valido: limpio(val(f, 12)), validado: limpio(val(f, 13)), obs: limpio(val(f, 14)), control: limpio(val(f, 15)), filaReg: limpio(val(f, 16)) });
     });
     const materialesOT = [];
     const tMat = H['Materiales OT'] || [];
@@ -340,8 +371,9 @@ const Datos = (() => {
     const operariosForm = unicos(competencias.operarios.map(o => o.nombre).filter(n => clave(n) !== 'tercero').concat(registros.map(r => r.operario)).filter(n => !/^Operario [A-Z]\d*$/.test(n)));
 
     return {
-      ots, registros, cierres, competencias, calidad, pasos,
-      materialesOT, jornadas, textos: crudo.textos || [],
+      ots, registros, cierres, competencias, calidad, omitidos: new Map((crudo.omitidos || []).map(x => [x[0], { motivo: x[1], usuario: x[2], fecha: x[3] }])), pasos,
+      materialesOT, jornadas, justificaciones, textos: crudo.textos || [],
+      justSinOT: crudo.justSinOT || ['Permiso', 'Médico', 'Capacitación', 'Reunión', 'Llegada tarde', 'Retiro anticipado'],
       materiales: (crudo.materiales || []).filter(x => !/^(ninguno|varios)$/.test(clave(x[0]))).map(x => ({ material: x[0], unidad: x[1] || 'u' })).sort((a, b) => a.material.localeCompare(b.material, 'es')),
       unidades: crudo.unidades || ['u'],
       version: crudo.version || '',
@@ -410,6 +442,55 @@ const Datos = (() => {
     return m;
   }
 
+  const HUECO_MIN = 10;
+  const PLAZO_JUST_H = 48;
+
+  function unir(iv) {
+    const a = iv.filter(x => x[1] > x[0]).sort((x, y) => x[0] - y[0]);
+    const out = [];
+    a.forEach(x => { const u = out[out.length - 1]; if (u && x[0] <= u[1]) u[1] = Math.max(u[1], x[1]); else out.push([x[0], x[1]]); });
+    return out;
+  }
+
+  function diaJornada(M, j, extras, ahora) {
+    const t = j.fecha.getTime();
+    const regs = M.registros.filter(r => r.operario === j.operario && r.fecha && r.fecha.getTime() === t && r.ini != null && r.fin != null);
+    const ivReg = regs.map(r => [r.ini, r.fin < r.ini ? r.fin + 1440 : r.fin]);
+    const jus = M.justificaciones.filter(x => x.operario === j.operario && x.fecha.getTime() === t);
+    const cubre = jus.filter(x => x.estado !== 'Rechazada').map(x => [x.desde, x.hasta]);
+    const ext = (extras || []).filter(x => x.operario === j.operario && x.fecha === t).map(x => [x.desde, x.hasta]);
+    const hoyT = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate()).getTime();
+    const minAhora = ahora.getHours() * 60 + ahora.getMinutes();
+    const tope = t === hoyT ? (j.cierre != null ? j.fin : Math.min(j.fin, minAhora)) : t > hoyT ? j.ini : j.fin;
+    const cub = unir(ivReg.concat(cubre, ext).map(x => [Math.max(x[0], j.ini), Math.min(x[1], tope)]));
+    const huecos = [];
+    let cur = j.ini;
+    cub.forEach(x => { if (x[0] - cur >= HUECO_MIN) huecos.push([cur, x[0]]); cur = Math.max(cur, x[1]); });
+    if (tope - cur >= HUECO_MIN) huecos.push([cur, tope]);
+    const extraCalc = unir(ivReg.map(x => [Math.max(x[0], j.fin), x[1]])).reduce((s, x) => s + Math.max(0, x[1] - x[0]), 0) / 60;
+    const extraH = Math.max(j.extraH || 0, j.cierre != null ? Math.max(0, j.cierre - j.fin) / 60 : 0, extraCalc);
+    const lista = huecos.filter(x => x[1] <= 1440).map(x => {
+      const fin = new Date(t + x[1] * 60000);
+      return { operario: j.operario, fecha: j.fecha, desde: x[0], hasta: x[1], horas: (x[1] - x[0]) / 60, vencido: ahora - fin > PLAZO_JUST_H * 3600000, limite: new Date(fin.getTime() + PLAZO_JUST_H * 3600000) };
+    });
+    const hReg = unir(ivReg.map(x => [Math.max(x[0], j.ini), Math.min(x[1], j.fin)])).reduce((s, x) => s + x[1] - x[0], 0) / 60;
+    return {
+      jornada: j, huecos: lista, extraH: extraH >= 1 / 60 ? extraH : 0,
+      estadoExtra: extraH >= 1 / 60 ? (j.estadoExtra || 'Pendiente') : '',
+      hJornada: (j.fin - j.ini) / 60, hRegistrada: hReg,
+      hJustAprob: jus.filter(x => x.estado === 'Aprobada').reduce((s, x) => s + x.horas, 0),
+      hJustPend: jus.filter(x => x.estado === 'Pendiente').reduce((s, x) => s + x.horas, 0),
+      hRechazada: jus.filter(x => x.estado === 'Rechazada').reduce((s, x) => s + x.horas, 0),
+      hHuecos: lista.reduce((s, x) => s + x.horas, 0)
+    };
+  }
+
+  function jornadasDe(M, filtro, extras, ahora) {
+    const out = [];
+    M.jornadas.forEach(j => { if (filtro(j)) out.push(diaJornada(M, j, extras, ahora || new Date())); });
+    return out.sort((a, b) => b.jornada.fecha - a.jornada.fecha || a.jornada.operario.localeCompare(b.jornada.operario));
+  }
+
   function kpis(M, F, rango) {
     const ots = filtrarOTs(M, F, rango);
     const regs = filtrarRegistros(M, F, rango);
@@ -417,7 +498,9 @@ const Datos = (() => {
     hoy.setHours(0, 0, 0, 0);
     const abiertasActuales = filtrarOTs(M, F, null).filter(o => o.abierta);
     const edades = abiertasActuales.filter(o => o.fecha).map(o => Math.max(0, Math.round((hoy - o.fecha) / 86400000)));
-    const entregadas = ots.filter(o => !o.abierta).length;
+    const entregadas = ots.filter(o => o.entregada).length;
+    const noEntregadas = ots.filter(o => o.estado === 'No entregado').length;
+    const abiertasPer = ots.filter(o => o.abierta);
     const hh = regs.reduce((s, r) => s + r.hh, 0);
     const pa = regs.filter(esParada);
     const incid = pa.filter(r => r.tipoMotivo === 'Incidencia').length;
@@ -426,7 +509,9 @@ const Datos = (() => {
     const hDemora = regs.filter(r => r.demora).reduce((s, r) => s + r.horas, 0);
     return {
       total: ots.length,
-      entregadas,
+      entregadas, noEntregadas,
+      abiertasPeriodo: abiertasPer.length,
+      criticasPeriodo: abiertasPer.filter(o => o.criticidad === 'Alta').length,
       cumplimiento: ots.length ? entregadas / ots.length : null,
       criticasAbiertas: abiertasActuales.filter(o => o.criticidad === 'Alta').length,
       abiertas: abiertasActuales.length,
@@ -469,7 +554,7 @@ const Datos = (() => {
     const entregadas = claves.map(() => 0);
     ots.forEach(o => {
       if (o.fecha && enRango(o.fecha, { desde, hasta })) { const i = idx.get(cubeta(o.fecha)); if (i != null) creadas[i]++; }
-      if (!o.abierta && o.fin && enRango(o.fin, { desde, hasta })) { const i = idx.get(cubeta(o.fin)); if (i != null) entregadas[i]++; }
+      if (o.entregada && o.fin && enRango(o.fin, { desde, hasta })) { const i = idx.get(cubeta(o.fin)); if (i != null) entregadas[i]++; }
     });
     const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
     const etiquetas = claves.map(k => { const d = new Date(k); return escala === 'semana' ? d.getDate() + ' ' + MES[d.getMonth()] : MES[d.getMonth()] + ' ' + String(d.getFullYear()).slice(2); });
@@ -477,7 +562,7 @@ const Datos = (() => {
   }
 
   function diasEntrega(o) {
-    if (o.abierta || !o.fecha || !o.fin) return null;
+    if (!o.entregada || !o.fecha || !o.fin) return null;
     return Math.max(0, Math.round((o.fin - o.fecha) / 86400000));
   }
 
@@ -552,9 +637,9 @@ const Datos = (() => {
   }
 
   return {
-    candidatos, esTercero, etapaPendiente, avisoPaso, pasoSugerido, ESTADOS_PASO, COMPUTOS, esParada,
+    candidatos, esTercero, jornadasDe, diaJornada, PLAZO_JUST_H, etapaPendiente, avisoPaso, pasoSugerido, ESTADOS_PASO, COMPUTOS, esParada,
     diasEntrega, cuartiles, reasignaciones, perdidasIncidencia,
-    GRUPOS, GRUPO_CORTO, ESTADOS, CRITICIDADES, clave, limpio,
+    GRUPOS, GRUPO_CORTO, ESTADOS, CRITICIDADES, clave, limpio, claveCalidad,
     parseFecha, parseHora, parseDuracion, normalizar,
     filtrarOTs, filtrarRegistros, filtrarCierres, sumaPor, kpis, tendencia, enRango
   };

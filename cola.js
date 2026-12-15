@@ -14,7 +14,7 @@ const Cola = {
   mios() { const u = Sesion.p && Sesion.p.usuario; return u ? this.items().filter(x => x.usuario === u) : []; },
   agregar(accion, datos, resumen) {
     const id = this.uuid();
-    const it = { id, usuario: Sesion.p.usuario, accion, datos: Object.assign({}, datos, { idCliente: id }), resumen: resumen || '', creado: new Date().toISOString(), estado: 'pendiente', error: '' };
+    const it = { id, usuario: Sesion.p.usuario, accion, datos: Object.assign({}, datos, { idCliente: id, _creado: Date.now() }), resumen: resumen || '', creado: new Date().toISOString(), estado: 'pendiente', error: '' };
     const a = this.items();
     a.push(it);
     this.guardar(a);

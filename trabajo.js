@@ -8,6 +8,7 @@ const VTrabajo = {
     const avance = puede('avance.propio', 'avance.todos');
     $('#app').innerHTML =
       '<div class="mt-hola" style="--i:0"><div><h2>Hola, ' + esc((p.nombre || '').split(' ')[0]) + '</h2><p class="muted">' + esc(p.rolNombre) + (p.operario ? ' · operario vinculado: <b>' + esc(p.operario) + '</b>' : '') + '</p></div><div class="mt-stats" id="mtStats"></div></div>' +
+      ((avance && p.operario) || puede('ot.cerrar') ? '<div class="grid ' + ((avance && p.operario) && puede('ot.cerrar') ? 'g2' : 'g1') + ' jz-grid">' + (avance && p.operario ? JornadaUI.tarjetaOperario() : '') + (puede('ot.cerrar') ? JornadaUI.tarjetaEncargado() : '') + '</div>' : '') +
       '<div class="grid g-trabajo">' +
         (avance ? '<div class="col">' + tarjeta(1, 'hud cr-card', 'Cronómetro de tarea', 'Iniciá al empezar, pausá con el motivo y finalizá: el registro se arma solo. Funciona sin conexión.', '<div id="crono"></div>') +
           tarjeta(2, 'plegable', 'Carga manual', 'Para corregir u olvidos del cronómetro', '<details id="detManual"><summary>Mostrar formulario</summary><form id="fAvance" class="form" novalidate></form></details>') + '</div>' : '') +
@@ -22,6 +23,7 @@ const VTrabajo = {
 
   actualizar() {
     this.listas();
+    JornadaUI.refrescar();
     if ($('#crono') && !this.cronoMontado) { Crono.montar($('#crono')); this.cronoMontado = true; }
     if ($('#fAvance')) this.formAvance();
     if ($('#fCierre')) { this.formCierre(this.cerrarPend); if (this.cerrarPend) setTimeout(() => $('#fCierre') && $('#fCierre').scrollIntoView({ behavior: 'smooth' }), 300); this.cerrarPend = null; }
