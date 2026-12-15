@@ -295,15 +295,7 @@ const Jornada = {
       Modal.cerrar();
       Reloj.tic();
       if (App.vista === 'trabajo' && $('#fAvance')) VTrabajo.formAvance();
-      try {
-        await api('jornadaGuardar', datos);
-        toast('Jornada ' + datos.inicio + ' → ' + datos.fin + ' guardada', 'ok', 2500);
-        await cargar(true, true);
-      } catch (er) {
-        if (er.auth === false) return salir(er.message);
-        Cola.agregar('jornadaGuardar', datos, 'Jornada ' + datos.inicio + '–' + datos.fin);
-        toast('Sin conexión: la jornada se envía al volver la señal', 'warn', 4000);
-      }
+      Precarga.enviar('jornadaGuardar', datos, 'Jornada ' + datos.inicio + '–' + datos.fin, { ok: r => r && r.duplicado ? '' : 'Jornada ' + datos.inicio + ' → ' + datos.fin + ' guardada' });
     };
   }
 };

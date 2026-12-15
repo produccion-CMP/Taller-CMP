@@ -227,26 +227,15 @@ const VTrabajo = {
       const d = { ot: $('#ciOT', f).value, desc: $('#ciTxt', f).value.trim(), materiales: lista.map(m => ({ material: m.material, cantidad: m.cantidad, unidad: m.unidad })), ini: $('#ciIni', f).value, fin: $('#ciFin', f).value, entregar: $('#ciEntregar', f).checked };
       const falta = !d.ot ? 'Elegí la OT' : d.desc.length < 3 ? 'Describí el trabajo realizado' : !d.ini || !d.fin ? 'Completá inicio y fin' : '';
       if (falta) { toast(falta, 'warn'); return; }
-      await enviarForm($('#ciEnviar', f), 'cerrarOT', d, () => 'OT ' + d.ot + ' cerrada' + (lista.length ? ' · ' + lista.length + ' materiales' : ''));
+      await enviarForm($('#ciEnviar', f), 'cerrarOT', d, () => 'OT ' + d.ot + ' cerrada' + (lista.length ? ' · ' + lista.length + ' materiales' : ''), 'Cierre de ' + d.ot, () => this.formCierre());
     };
   }
 };
 
-async function enviarForm(btn, accion, datos, mensaje) {
-  btn.disabled = true;
-  btn.classList.add('cargando');
-  try {
-    const r = await api(accion, datos);
-    toast(mensaje(r), 'ok', 4500);
-    btn.classList.remove('cargando');
-    btn.classList.add('exito');
-    setTimeout(() => btn.classList.remove('exito'), 1400);
-    await cargar(true, true);
-  } catch (e) {
-    if (e.auth === false) { salir(e.message); return; }
-    toast(e.message, 'bad', 7000);
-  } finally {
-    btn.disabled = false;
-    btn.classList.remove('cargando');
-  }
+async function enviarForm(btn, accion, datos, mensaje, resumen, alEncolar) {
+  Precarga.enviar(accion, datos, resumen || accion, { ok: r => r && r.duplicado ? '' : mensaje(r) });
+  btn.classList.add('exito');
+  setTimeout(() => btn.classList.remove('exito'), 1400);
+  toast('En carga: se guarda en segundo plano', 'info', 2200);
+  if (alEncolar) alEncolar();
 }

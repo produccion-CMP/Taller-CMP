@@ -158,25 +158,8 @@ const JornadaUI = {
       if (m > ah.getHours() * 60 + ah.getMinutes() + 5 && m >= j.ini) { toast('La hora de cierre no puede ser futura', 'warn'); return; }
       const datos = { fecha: isoDia(hoy0()), fin: hora };
       if (ubic && !ubic.error) Object.assign(datos, { lat: ubic.lat, lon: ubic.lon, precision: ubic.precision });
-      const btn = $('#ciOk', p);
-      btn.disabled = true;
-      btn.classList.add('cargando');
-      try {
-        const r = await api('jornadaCerrar', datos);
-        Modal.cerrar();
-        toast('Jornada cerrada · ' + r.ubicacion + (r.extra ? ' · ' + fmtH(r.extra) + ' extra para validar' : ''), 'ok', 4500);
-        await cargar(true, true);
-      } catch (er) {
-        if (er.auth === false) return salir(er.message);
-        if (/conexi|contactar|servidor \(5/i.test(er.message)) {
-          Cola.agregar('jornadaCerrar', datos, 'Cierre de jornada ' + hora);
-          Modal.cerrar();
-          toast('Sin conexión: el cierre se envía al volver la señal', 'warn', 4500);
-        } else toast(er.message, 'bad', 6000);
-      } finally {
-        btn.classList.remove('cargando');
-        btn.disabled = false;
-      }
+      Precarga.enviar('jornadaCerrar', datos, 'Cierre de jornada ' + hora, { ok: r => r.duplicado ? '' : 'Jornada cerrada · ' + r.ubicacion + (r.extra ? ' · ' + fmtH(r.extra) + ' extra para validar' : '') });
+      Modal.cerrar();
       this.refrescar();
     };
   },
@@ -221,25 +204,8 @@ const JornadaUI = {
       if (tipo === 'sin' && det.length < 3) { toast('Agregá un detalle breve', 'warn'); return; }
       const datos = { fecha: isoDia(hueco.fecha), desde: $('#jsDe', p).value, hasta: $('#jsA', p).value, motivo: b.dataset.v, ot, detalle: det };
       if (op !== Sesion.p.operario) datos.operario = op;
-      const btn = $('#jsOk', p);
-      btn.disabled = true;
-      btn.classList.add('cargando');
-      try {
-        const r = await api('justificar', datos);
-        Modal.cerrar();
-        toast(r.estado === 'Aprobada' ? 'Justificación cargada y aprobada' : 'Justificación enviada al encargado', 'ok', 3500);
-        await cargar(true, true);
-      } catch (er) {
-        if (er.auth === false) return salir(er.message);
-        if (/conexi|contactar|servidor \(5/i.test(er.message)) {
-          Cola.agregar('justificar', datos, 'Justificación ' + datos.desde + '–' + datos.hasta + ' · ' + datos.motivo);
-          Modal.cerrar();
-          toast('Sin conexión: se envía al volver la señal', 'warn', 4000);
-        } else toast(er.message, 'bad', 6000);
-      } finally {
-        btn.disabled = false;
-        btn.classList.remove('cargando');
-      }
+      Precarga.enviar('justificar', datos, 'Justificación ' + datos.desde + '–' + datos.hasta + ' · ' + datos.motivo, { ok: r => r.duplicado ? '' : r.estado === 'Aprobada' ? 'Justificación cargada y aprobada' : 'Justificación enviada al encargado' });
+      Modal.cerrar();
       this.refrescar();
     };
   },
@@ -265,20 +231,11 @@ const JornadaUI = {
     $('#jzOtro', box).onclick = () => this.cargarPara();
   },
 
-  async enviar(accion, datos, btn, msj) {
-    if (btn) { btn.disabled = true; btn.classList.add('cargando'); }
-    try {
-      await api(accion, datos);
-      Modal.cerrar();
-      toast(msj, 'ok', 3000);
-      await cargar(true, true);
-      this.refrescar();
-    } catch (er) {
-      if (er.auth === false) return salir(er.message);
-      toast(er.message, 'bad', 6000);
-    } finally {
-      if (btn) { btn.disabled = false; btn.classList.remove('cargando'); }
-    }
+  enviar(accion, datos, btn, msj) {
+    Precarga.enviar(accion, datos, msj, { ok: r => r && r.duplicado ? '' : msj });
+    Modal.cerrar();
+    this.refrescar();
+    return Promise.resolve(true);
   },
   validar(x, decision, btn, extra) {
     if (decision === 'aprobar' && this.motivosGrupos().conOT.includes(x.motivo) && !x.ot && !(extra && extra.cambios && extra.cambios.ot)) { this.revisarJus(x); toast('Indicá la OT afectada antes de aprobar', 'warn', 3500); return; }
@@ -439,27 +396,10 @@ const Bloqueos = {
     const b2 = $('#drDesbl');
     if (b2) b2.onclick = () => this.desbloquear(this.vigente(o), o);
   },
-  async enviar(accion, datos, btn, msj, etiquetaCola) {
-    if (btn) { btn.disabled = true; btn.classList.add('cargando'); }
-    try {
-      await api(accion, datos);
-      Modal.cerrar();
-      toast(msj, 'ok', 3500);
-      await cargar(true, true);
-      return true;
-    } catch (er) {
-      if (er.auth === false) { salir(er.message); return false; }
-      if (/conexi|contactar|servidor \(5/i.test(er.message) && etiquetaCola) {
-        Cola.agregar(accion, datos, etiquetaCola);
-        Modal.cerrar();
-        toast('Sin conexión: se envía al volver la señal', 'warn', 4000);
-        return true;
-      }
-      toast(er.message, 'bad', 6000);
-      return false;
-    } finally {
-      if (btn) { btn.disabled = false; btn.classList.remove('cargando'); }
-    }
+  enviar(accion, datos, btn, msj, etiquetaCola) {
+    Precarga.enviar(accion, datos, etiquetaCola || msj, { ok: r => r && r.duplicado ? '' : msj });
+    Modal.cerrar();
+    return Promise.resolve(true);
   },
   bloquear(o) {
     const mot = JornadaUI.motivosGrupos().conOT;

@@ -34,12 +34,16 @@ const VOrdenes = {
     $$('#preOT .fila-b').forEach(b => b.onclick = () => EditorOT.abrir(App.M.ots.find(o => o.fila === Number(b.dataset.f))));
     this.recientes();
   },
+  lista() { if ($('#otRecientes')) this.recientes(); },
   recientes() {
+    const pend = Cola.mios().filter(x => x.accion === 'crearOT' || x.accion === 'editarOT').reverse();
     const q = Datos.clave(this.q);
     const lista = App.M.ots.filter(o => !o.sinId && (!q || Datos.clave([o.id, o.desc, o.equipo, o.pieza, o.sector, o.operario].join(' ')).includes(q)))
       .sort((a, b) => (b.fecha || 0) - (a.fecha || 0)).slice(0, 30);
-    $('#otRecientes').innerHTML = lista.length ? lista.map((o, i) => '<button class="fila-b" data-id="' + esc(o.id) + '" style="--i:' + i + '"><span class="dias num">' + (o.fecha ? fmtFC(o.fecha).slice(0, 5) : '–') + '</span><span class="fb-txt"><b>' + esc(o.id) + '</b><small>' + esc(o.desc) + '</small><small class="faint">' + esc([o.equipo, o.sector, o.operario].filter(Boolean).join(' · ')) + '</small></span><span class="fb-chips">' + chipEstado(o.estado) + '</span></button>').join('') : vacio('Sin resultados');
-    $$('#otRecientes .fila-b').forEach(b => b.onclick = () => EditorOT.abrir(App.M.ots.find(o => o.id === b.dataset.id)));
+    const htmlPend = pend.map((x, i) => '<button class="fila-b pendiente" data-cola="' + x.id + '" style="--i:' + i + '"><span class="dias num ' + (x.estado === 'error' ? 'mal' : 'warn') + '">' + (x.estado === 'error' ? '!' : '⏳') + '</span><span class="fb-txt"><b>' + esc(x.resumen) + '</b><small class="' + (x.estado === 'error' ? 'txt-mal' : 'faint') + '">' + (x.estado === 'error' ? esc(Precarga.texto(x.error)) + ' · tocá para corregir' : 'Guardando en la base…') + '</small></span></button>').join('');
+    $('#otRecientes').innerHTML = htmlPend + (lista.length ? lista.map((o, i) => '<button class="fila-b" data-id="' + esc(o.id) + '" style="--i:' + i + '"><span class="dias num">' + (o.fecha ? fmtFC(o.fecha).slice(0, 5) : '–') + '</span><span class="fb-txt"><b>' + esc(o.id) + '</b><small>' + esc(o.desc) + '</small><small class="faint">' + esc([o.equipo, o.sector, o.operario].filter(Boolean).join(' · ')) + '</small></span><span class="fb-chips">' + chipEstado(o.estado) + '</span></button>').join('') : (htmlPend ? '' : vacio('Sin resultados')));
+    $$('#otRecientes .fila-b[data-id]').forEach(b => b.onclick = () => EditorOT.abrir(App.M.ots.find(o => o.id === b.dataset.id)));
+    $$('#otRecientes .fila-b[data-cola]').forEach(b => b.onclick = () => { const it = Cola.items().find(x => x.id === b.dataset.cola); if (it && it.estado === 'error') Precarga.corregir(it); else Cola.modal(); });
   }
 };
 
@@ -295,43 +299,41 @@ const EditorOT = {
       if (sinTarea >= 0) { toast('Paso ' + (sinTarea + 1) + ': elegí la tarea', 'warn'); return; }
       if (!crea) { const nt = d.pasos.find(z => !M.tareas.some(t => Datos.clave(t.tarea) === Datos.clave(z.tarea))); if (nt) { toast('La tarea «' + nt.tarea + '» no está en el catálogo', 'warn'); return; } }
       if (d.otMant && !/^OTI-\d{4}-\d{3}$/.test(d.otMant)) { toast('OT Mant. asociada: formato OTI-AAMM-NNN', 'warn'); return; }
+      if (d.equipo && !comboEquipo.exacta(d.equipo) && !confirmarEquipo) {
+        const todos = (M.equipos || []).map(z => z.equipo);
+        const sim = Combo.parecido(d.equipo, todos);
+        if (sim) {
+          const box = $('#eoSimilar', p);
+          box.hidden = false;
+          box.innerHTML = '<p>«' + esc(d.equipo) + '» se parece a «' + esc(sim) + '», que ya está en la base.</p><div class="acciones"><button type="button" class="btn" id="eoUsar">Usar «' + esc(sim) + '»</button><button type="button" class="btn" id="eoNuevo">Es un equipo nuevo</button></div>';
+          $('#eoUsar', p).onclick = () => { $('#eoEquipo', p).value = sim; box.hidden = true; comboEquipo.revisar(); };
+          $('#eoNuevo', p).onclick = () => { confirmarEquipo = true; box.hidden = true; $('#fOT', p).requestSubmit(); };
+          box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+        confirmarEquipo = true;
+      }
       if (confirmarEquipo) d.confirmarEquipo = true;
       if (!nueva && !x.sinId && $('#eoEstadoOT', p)) d.estado = $('#eoEstadoOT', p).value;
       const accion = nueva ? 'crearOT' : 'editarOT';
       if (!nueva) { if (x.sinId) { d.fila = x.fila; d.descOriginal = x.desc; } else d.id = x.id; }
       if (ra) { d.reasignaDe = ra.id; d.marcarNoEntregada = !!($('#eoMarcar', p) && $('#eoMarcar', p).checked); }
       if (nueva && !d.pasos.length) delete d.pasos;
-      const b = $('#eoGuardar', p);
-      b.disabled = true;
-      b.classList.add('cargando');
-      try {
-        const r = await api(accion, d);
-        clearTimeout(tGuardar);
-        if (conBorrador) Borrador.borrar();
-        Modal.cerrar();
-        const np = d.pasos && d.pasos.length ? ' · ' + d.pasos.length + ' pasos' : '';
-        if (ra) toast('Reasignada: ' + (r.codigo || 'pre-OT creada') + ' ← ' + ra.id, 'ok', 6000);
-        else if (r.codigo && (nueva || r.generado)) toast('OT generada: ' + r.codigo + np, 'ok', 6000);
-        else if (!r.codigo) toast('Pre-OT guardada' + np + '. Falta: ' + r.faltan.join(', '), 'ok', 6000);
-        else toast('OT ' + r.codigo + ' actualizada' + np, 'ok', 3500);
-        await cargar(true, true);
-      } catch (er) {
-        if (er.auth === false) return salir(er.message);
-        const m = String(er.message).match(/^PARECIDO::(.+?)::(.*)$/);
-        if (m) {
-          const box = $('#eoSimilar', p);
-          box.hidden = false;
-          box.innerHTML = '<p>' + esc(m[2]) + '</p><div class="acciones"><button type="button" class="btn" id="eoUsar">Usar «' + esc(m[1]) + '»</button>' + (crea ? '<button type="button" class="btn" id="eoNuevo">Es un equipo nuevo</button>' : '') + '</div>';
-          $('#eoUsar', p).onclick = () => { $('#eoEquipo', p).value = m[1]; box.hidden = true; comboEquipo.revisar(); };
-          if ($('#eoNuevo', p)) $('#eoNuevo', p).onclick = () => { confirmarEquipo = true; box.hidden = true; $('#fOT', p).requestSubmit(); };
-          box.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        } else {
-          toast(er.message, 'bad', 7000);
+      const etiqueta = nueva ? (ra ? 'Reasignación de ' + ra.id : 'OT nueva: ' + d.desc.slice(0, 40)) : (x.id || 'Pre-OT') + ': ' + d.desc.slice(0, 40);
+      const np = d.pasos && d.pasos.length ? ' · ' + d.pasos.length + ' pasos' : '';
+      Precarga.enviar(accion, d, etiqueta, {
+        ok: r => {
+          if (r.duplicado) return '';
+          if (ra) return 'Reasignada: ' + (r.codigo || 'pre-OT creada') + ' ← ' + ra.id;
+          if (r.codigo && (nueva || r.generado)) return 'OT generada: ' + r.codigo + np;
+          if (!r.codigo) return 'Pre-OT guardada' + np + '. Falta: ' + (r.faltan || []).join(', ');
+          return 'OT ' + r.codigo + ' actualizada' + np;
         }
-      } finally {
-        b.disabled = false;
-        b.classList.remove('cargando');
-      }
+      });
+      clearTimeout(tGuardar);
+      if (conBorrador) Borrador.borrar();
+      Modal.cerrar();
+      toast((nueva ? 'OT en carga' : 'Cambios en carga') + ': se guarda en segundo plano. Podés seguir con la próxima.', 'info', 2600);
     };
   }
 };

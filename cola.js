@@ -28,42 +28,69 @@ const Cola = {
     this.guardar(a);
     return this.procesar();
   },
+  marcar(id, estado, error) {
+    const a = this.items();
+    const x = a.find(y => y.id === id);
+    if (x) { x.estado = estado; x.error = error || ''; }
+    this.guardar(a);
+  },
   async procesar() {
     if (this.procesando || !Sesion.datos || navigator.onLine === false) return { enviados: 0 };
     this.procesando = true;
     this.indicador();
     let enviados = 0;
     let errores = 0;
+    let frescos = null;
     try {
-      const lista = this.mios().filter(x => x.estado === 'pendiente');
-      for (const it of lista) {
-        try {
-          await api(it.accion, Object.assign({}, it.datos, { conDatos: it === lista[lista.length - 1] }));
-          this.quitar(it.id);
-          enviados++;
-        } catch (e) {
-          if (e.auth === false) { salir(e.message + ' Tus registros pendientes se enviarán al volver a ingresar.'); break; }
-          if (/conexi|contactar|servidor \(5/i.test(e.message)) break;
-          const a = this.items();
-          const x = a.find(y => y.id === it.id);
-          if (x) { x.estado = 'error'; x.error = e.message; }
-          this.guardar(a);
-          errores++;
+      for (let vuelta = 0; vuelta < 20; vuelta++) {
+        const lista = this.mios().filter(x => x.estado === 'pendiente').slice(0, 20);
+        if (!lista.length) break;
+        if (this.sinLote) {
+          const r = await this.procesarUno(lista[0], lista.length === 1);
+          if (r === 'corte') break;
+          if (r === 'ok') enviados++; else errores++;
+          continue;
         }
+        let r;
+        try {
+          r = await api('lote', { items: lista.map(x => ({ accion: x.accion, datos: x.datos })), frescos: true });
+        } catch (e) {
+          if (e.auth === false) { salir(e.message + ' Lo pendiente se enviará al volver a ingresar.'); break; }
+          if (/acci[oó]n desconocida/i.test(e.message)) { this.sinLote = true; continue; }
+          break;
+        }
+        (r.resultados || []).forEach((res, i) => {
+          const it = lista[i];
+          if (!it) return;
+          if (res.ok) { this.quitar(it.id); enviados++; Precarga.ok(it, res.data || {}); }
+          else { this.marcar(it.id, 'error', res.error); errores++; Precarga.error(it, res.error); }
+        });
+        if (r.datos) frescos = r.datos;
       }
     } finally {
       this.procesando = false;
       this.indicador();
     }
-    if (enviados && this.mios().some(x => x.estado === 'pendiente')) setTimeout(() => this.procesar(), 600);
-    if (enviados) {
-      toast(enviados === 1 ? 'Registro sincronizado' : enviados + ' registros sincronizados', 'ok', 3500);
-      if (App.M) await cargar(true, true);
-    } else if (App.vista === 'trabajo' && typeof VTrabajo !== 'undefined') {
-      VTrabajo.listas();
-    }
-    if (errores) toast(errores + ' registro(s) rechazado(s). Revisalos en pendientes.', 'bad', 7000);
+    if (frescos) window.DatosFrescos = { crudo: frescos, t: Date.now() };
+    if (enviados && App.M) await cargar(true, true);
+    else if (App.vista === 'trabajo' && typeof VTrabajo !== 'undefined') VTrabajo.listas();
+    if (this.mios().some(x => x.estado === 'pendiente') && navigator.onLine !== false) setTimeout(() => this.procesar(), 400);
+    Precarga.resumen(enviados, errores);
     return { enviados, errores };
+  },
+  async procesarUno(it, ultimo) {
+    try {
+      const r = await api(it.accion, Object.assign({}, it.datos, { conDatos: ultimo }));
+      this.quitar(it.id);
+      Precarga.ok(it, r || {});
+      return 'ok';
+    } catch (e) {
+      if (e.auth === false) { salir(e.message + ' Lo pendiente se enviará al volver a ingresar.'); return 'corte'; }
+      if (/conexi|contactar|servidor \(5/i.test(e.message)) return 'corte';
+      this.marcar(it.id, 'error', e.message);
+      Precarga.error(it, e.message);
+      return 'error';
+    }
   },
   indicador() {
     const b = $('#btnCola');
@@ -79,9 +106,10 @@ const Cola = {
   modal() {
     const mios = this.mios();
     const p = Modal.abrir('<h2>Registros pendientes</h2><p class="muted">' + (navigator.onLine === false ? 'Estás sin conexión. Se envían solos cuando vuelva la señal.' : 'Se envían automáticamente. Si alguno fue rechazado, podés reintentar o descartarlo.') + '</p>' +
-      (mios.length ? '<div class="lista cola-lista">' + mios.map(x => '<div class="fila-b" data-id="' + x.id + '"><span class="dias num ' + (x.estado === 'error' ? 'mal' : 'warn') + '">' + (x.estado === 'error' ? '!' : '…') + '</span><span class="fb-txt"><b>' + esc(x.resumen || x.accion) + '</b><small>' + fmtFC(new Date(x.creado)) + ' ' + new Date(x.creado).toTimeString().slice(0, 5) + '</small>' + (x.error ? '<small class="txt-mal">' + esc(x.error) + '</small>' : '') + '</span><span class="fb-chips"><button class="btn sm" data-r>Reintentar</button><button class="btn ghost sm" data-d>Descartar</button></span></div>').join('') + '</div>' : vacio('No hay registros pendientes')) +
+      (mios.length ? '<div class="lista cola-lista">' + mios.map(x => '<div class="fila-b" data-id="' + x.id + '"><span class="dias num ' + (x.estado === 'error' ? 'mal' : 'warn') + '">' + (x.estado === 'error' ? '!' : '…') + '</span><span class="fb-txt"><b>' + esc(x.resumen || x.accion) + '</b><small>' + fmtFC(new Date(x.creado)) + ' ' + new Date(x.creado).toTimeString().slice(0, 5) + '</small>' + (x.error ? '<small class="txt-mal">' + esc(Precarga.texto(x.error)) + '</small>' : '') + '</span><span class="fb-chips"><button class="btn sm" data-r>Reintentar</button><button class="btn ghost sm" data-d>Descartar</button></span></div>').join('') + '</div>' : vacio('No hay registros pendientes')) +
       '<div class="acciones"><button class="btn pri" id="colaYa"' + (navigator.onLine === false || !mios.length ? ' disabled' : '') + '>' + ICON.refrescar + 'Enviar ahora</button></div>');
     $$('[data-r]', p).forEach(b => b.onclick = async () => { await this.reintentar(b.closest('[data-id]').dataset.id); this.modal(); });
+    $$('[data-e]', p).forEach(b => b.onclick = () => Precarga.corregir(this.items().find(x => x.id === b.closest('[data-id]').dataset.id)));
     $$('[data-d]', p).forEach(b => b.onclick = () => {
       const fila = b.closest('[data-id]');
       if (fila.dataset.confirmar) { this.quitar(fila.dataset.id); this.modal(); return; }
@@ -115,4 +143,51 @@ const Instantanea = {
     return x && x.usuario === (Sesion.p ? Sesion.p.usuario : '') ? x : null;
   },
   borrar() { almacen.del(this.clave); }
+};
+
+const Precarga = {
+  cb: new Map(),
+  avisos: [],
+  texto(msg) { const m = String(msg || '').match(/^PARECIDO::(.+?)::(.*)$/); return m ? m[2] : String(msg || ''); },
+  enviar(accion, datos, resumen, cbs) {
+    const it = Cola.agregar(accion, datos, resumen);
+    if (cbs) this.cb.set(it.id, cbs);
+    if (navigator.onLine === false) toast('Sin conexión: quedó guardado y se envía al volver la señal', 'warn', 3500);
+    setTimeout(() => Cola.procesar(), 0);
+    if (App.vista === 'ordenes' && typeof VOrdenes !== 'undefined' && VOrdenes.lista) VOrdenes.lista();
+    return it;
+  },
+  ok(it, r) {
+    const c = this.cb.get(it.id);
+    this.cb.delete(it.id);
+    let m = c && c.ok ? c.ok(r) : '';
+    if (r && Array.isArray(r.nuevos) && r.nuevos.length) m = (m ? m + ' · ' : '') + 'Nuevo en catálogo: ' + r.nuevos.join(', ');
+    if (m) this.avisos.push(m);
+    if (r && Array.isArray(r.noGuardado) && r.noGuardado.length) toast('Atención: la planilla no guardó ' + r.noGuardado.join('; ') + '. Revisá la hoja (validaciones o fórmulas).', 'bad', 12000);
+  },
+  error(it, msg) {
+    const c = this.cb.get(it.id);
+    if (c && c.error) c.error(msg);
+    toast('No se guardó «' + (it.resumen || it.accion) + '»: ' + this.texto(msg) + '. Revisalo en Pendientes.', 'bad', 9000);
+  },
+  resumen(n, err) {
+    const l = this.avisos.splice(0);
+    if (l.length === 1) toast(l[0], 'ok', 5000);
+    else if (l.length > 1) toast(l.length + ' cargas guardadas · ' + l.slice(-2).join(' · '), 'ok', 6000);
+    else if (n) toast(n === 1 ? 'Guardado en la base' : n + ' cargas guardadas en la base', 'ok', 3000);
+  },
+  corregir(it) {
+    if (!it) return;
+    Cola.quitar(it.id);
+    Modal.cerrar();
+    const d = it.datos;
+    if (it.accion === 'crearOT') {
+      Borrador.guardar({ campos: { desc: d.desc, solicitante: d.solicitante, sector: d.sector, equipo: d.equipo, pieza: d.pieza, otMant: d.otMant, operario: d.operario, puesto: d.puesto, equipoTrabajo: d.equipoTrabajo, criticidad: d.criticidad, tipo: d.tipo, lugar: d.lugar, fecha: d.fecha, fechaReq: d.fechaRequerida, horasEst: d.horasEstimadas }, pasos: d.pasos || [] });
+      EditorOT.abrir(null);
+    } else {
+      const o = App.M.ots.find(x => (d.id && x.id === d.id) || (!d.id && x.fila === d.fila));
+      EditorOT.abrir(o || null);
+    }
+    toast(this.texto(it.error), 'warn', 8000);
+  }
 };
