@@ -68,10 +68,15 @@ const Combo = {
         .slice(0, todo ? 200 : 9).map(x => x.o);
       activo = -1;
       lista.innerHTML = visibles.length ? visibles.map((o, i) => '<div class="combo-o" role="option" data-i="' + i + '"><span>' + esc(o.v) + '</span>' + (o.extra ? '<small>' + esc(o.extra) + '</small>' : '') + '</div>').join('')
-        : '<div class="combo-vacio">' + (cfg.vacio && !ops.length ? cfg.vacio() : 'Sin coincidencias' + (cfg.permitirNuevo && input.value.trim() ? ': se agregará como nuevo' : '')) + '</div>';
+        : '<div class="combo-vacio">' + (cfg.vacio && !ops.length ? cfg.vacio() : 'Sin coincidencias') + '</div>';
+      const conNuevo = cfg.nuevo && Nuevo.puede();
+      const txt = this.prolijo(input.value);
+      if (conNuevo) lista.innerHTML += '<div class="combo-o combo-nv" data-nv="1">' + ICON.mas + '<span>' + (txt && !exacta(txt) ? 'Agregar «' + esc(txt) + '» a la base' : 'Agregar nuevo…') + '</span></div>';
       lista.classList.add('on');
       input.setAttribute('aria-expanded', 'true');
-      $$('.combo-o', lista).forEach(el => el.onmousedown = e => { e.preventDefault(); elegir(visibles[Number(el.dataset.i)]); });
+      $$('.combo-o[data-i]', lista).forEach(el => el.onmousedown = e => { e.preventDefault(); elegir(visibles[Number(el.dataset.i)]); });
+      const nv = $('.combo-nv', lista);
+      if (nv) nv.onmousedown = e => { e.preventDefault(); cerrar(); cfg.nuevo.agregar(exacta(input.value) ? '' : this.prolijo(input.value)); };
     };
     const cerrar = () => { lista.classList.remove('on'); input.setAttribute('aria-expanded', 'false'); };
     const elegir = o => {
@@ -116,7 +121,7 @@ const Combo = {
         if (items[activo]) items[activo].scrollIntoView({ block: 'nearest' });
       } else if (e.key === 'Enter' && lista.classList.contains('on') && activo >= 0) {
         e.preventDefault();
-        elegir(visibles[activo]);
+        if (items[activo] && items[activo].dataset.nv) { cerrar(); cfg.nuevo.agregar(exacta(input.value) ? '' : this.prolijo(input.value)); } else elegir(visibles[activo]);
       } else if (e.key === 'Escape') {
         cerrar();
       }

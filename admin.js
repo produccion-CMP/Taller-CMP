@@ -22,7 +22,7 @@ const VAdmin = {
     requestAnimationFrame(() => {
       const on = $('#tabsAdm button.on');
       const p = $('#tabsAdm .seg-pill');
-      if (on) { p.style.left = on.offsetLeft + 'px'; p.style.width = on.offsetWidth + 'px'; }
+      if (on) { p.style.left = on.offsetLeft + 'px'; p.style.width = on.offsetWidth + 'px'; p.style.top = on.offsetTop + 'px'; p.style.height = on.offsetHeight + 'px'; p.style.bottom = 'auto'; }
     });
   },
   async actualizar() {

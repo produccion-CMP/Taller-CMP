@@ -4,14 +4,14 @@ const VTrabajo = {
   cronoMontado: false,
   montar() {
     this.cronoMontado = false;
+    this.regEnlazado = false;
     const p = Sesion.p;
     const avance = puede('avance.propio', 'avance.todos');
     $('#app').innerHTML =
       '<div class="mt-hola" style="--i:0"><div><h2>Hola, ' + esc((p.nombre || '').split(' ')[0]) + '</h2><p class="muted">' + esc(p.rolNombre) + (p.operario ? ' · operario vinculado: <b>' + esc(p.operario) + '</b>' : '') + '</p></div><div class="mt-stats" id="mtStats"></div></div>' +
       ((avance && p.operario) || puede('ot.cerrar') ? '<div class="grid ' + ((avance && p.operario) && puede('ot.cerrar') ? 'g2' : 'g1') + ' jz-grid">' + (avance && p.operario ? JornadaUI.tarjetaOperario() : '') + (puede('ot.cerrar') ? JornadaUI.tarjetaEncargado() : '') + '</div>' : '') +
       '<div class="grid g-trabajo">' +
-        (avance ? '<div class="col">' + tarjeta(1, 'hud cr-card', 'Cronómetro de tarea', 'Iniciá al empezar, pausá con el motivo y finalizá: el registro se arma solo. Funciona sin conexión.', '<div id="crono"></div>') +
-          tarjeta(2, 'plegable', 'Carga manual', 'Para corregir u olvidos del cronómetro', '<details id="detManual"><summary>Mostrar formulario</summary><form id="fAvance" class="form" novalidate></form></details>') + '</div>' : '') +
+        (avance ? '<div class="col">' + tarjeta(1, 'hud cr-card', 'Registrar trabajo', 'Elegí cómo: con el cronómetro el registro se arma solo; con la carga manual indicás el horario. Funciona sin conexión.', this.cabeceraRegistro() + '<div id="crono" data-panel="crono"></div><form id="fAvance" class="form" data-panel="manual" novalidate></form>') + '</div>' : '') +
         '<div class="col">' +
           (avance ? tarjeta(2, '', 'Mis pasos pendientes', 'Pasos de OT asignados a vos · tocá uno para registrar', '<div class="lista" id="misPasos"></div>') : '') +
           (avance ? tarjeta(2, '', 'Mis OT abiertas', 'Responsable de la OT o de alguno de sus pasos', '<div class="lista" id="misOT"></div>') : '') +
@@ -21,8 +21,45 @@ const VTrabajo = {
       (puede('ot.cerrar') ? '<div class="grid g2">' + tarjeta(4, '', 'Cerrar OT', 'Carga el trabajo realizado y, si querés, la marca como entregada', '<form id="fCierre" class="form" novalidate></form>') + '</div>' : '');
   },
 
+  metodo() { return almacen.get('tcmp-metodo', 'crono') === 'manual' ? 'manual' : 'crono'; },
+  op() { const s = $('#rtOper'); return (s && s.value) || Sesion.p.operario || ''; },
+  cabeceraRegistro() {
+    const todos = puede('avance.todos');
+    const ops = (App.M ? App.M.form.operarios : []).filter(o => !Datos.esTercero(o)).slice().sort((a, b) => a.localeCompare(b, 'es'));
+    const m = this.metodo();
+    return '<div class="rt-top">' +
+      '<div class="seg rt-seg" id="rtMetodo" role="tablist"><button type="button" data-m="crono" class="' + (m === 'crono' ? 'on' : '') + '">' + Crono.ico('play') + 'Cronómetro</button><button type="button" data-m="manual" class="' + (m === 'manual' ? 'on' : '') + '">' + ICON.editar + 'Carga manual</button></div>' +
+      (todos ? '<label class="campo-f rt-op"><span>Registrar para</span><select id="rtOper">' + ops.map(o => '<option' + (o === (this.opSel || Sesion.p.operario) ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + (!ops.includes(this.opSel || Sesion.p.operario || '') ? '<option value="" selected>Elegí el operario…</option>' : '') + '</select></label>' : '') +
+      '</div>' + (todos ? '<div class="rt-turno" id="rtTurno"></div>' : '');
+  },
+  enlazarRegistro() {
+    const aplicar = () => {
+      const m = this.metodo();
+      $$('#rtMetodo button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+      $$('[data-panel]').forEach(x => { x.hidden = x.dataset.panel !== m; });
+    };
+    $$('#rtMetodo button').forEach(b => b.onclick = () => { almacen.set('tcmp-metodo', b.dataset.m); aplicar(); });
+    aplicar();
+    const s = $('#rtOper');
+    if (s) {
+      Nuevo.select(s, 'operario');
+      s.onchange = () => { this.opSel = s.value; this.pintarTurno(); if ($('#fAvance')) this.formAvance(); if (Crono.estado().estado === '' && $('#crOT')) $('#crOT').dispatchEvent(new Event('change')); };
+    }
+    this.pintarTurno();
+  },
+  pintarTurno() {
+    const box = $('#rtTurno');
+    if (!box) return;
+    const op = this.op();
+    if (!op) { box.innerHTML = ''; return; }
+    const j = App.M.jornadas.get(hoy0().getTime() + '|' + op);
+    box.innerHTML = '<span>' + ICON.reloj + 'Turno de hoy de <b>' + esc(op) + '</b>: ' + (j ? '<b class="num">' + JornadaUI.hm(j.ini) + ' → ' + JornadaUI.hm(j.fin) + '</b>' + (j.cierre != null ? ' · cerrado ' + JornadaUI.hm(j.cierre) : '') : 'sin cargar') + '</span><button type="button" class="btn ghost sm" id="rtTurnoBtn">' + (j ? 'Cambiar o cargar otro día' : 'Cargar turno') + '</button>';
+    $('#rtTurnoBtn').onclick = () => JornadaUI.cargarPara(op);
+  },
+
   actualizar() {
     this.listas();
+    if ($('#rtMetodo') && !this.regEnlazado) { this.enlazarRegistro(); this.regEnlazado = true; } else this.pintarTurno();
     JornadaUI.refrescar();
     if ($('#crono') && !this.cronoMontado) { Crono.montar($('#crono')); this.cronoMontado = true; }
     if ($('#fAvance')) this.formAvance();
@@ -91,11 +128,12 @@ const VTrabajo = {
     const f = $('#fAvance');
     const F = App.M.form;
     const ult = Object.assign({}, almacen.get('tcmp-ult-avance', {}));
-    const jo = Jornada.hoy();
+    const opF = this.op();
+    const jo = opF && opF !== Sesion.p.operario ? App.M.jornadas.get(hoy0().getTime() + '|' + opF) : Jornada.hoy();
     const hm = x => fmtHora(((x % 1440) + 1440) % 1440).padStart(5, '0');
     const atajos = ['06:00', '07:30', '10:00', '14:00', '15:30', '18:00'];
     if (jo) {
-      const mios = App.M.registros.filter(r => r.operario === Sesion.p.operario && r.fecha && r.fecha.getTime() === hoy0().getTime() && r.fin != null);
+      const mios = App.M.registros.filter(r => r.operario === opF && r.fecha && r.fecha.getTime() === hoy0().getTime() && r.fin != null);
       const ahora = new Date().getHours() * 60 + new Date().getMinutes();
       ult.ini = hm(mios.length ? Math.max(...mios.map(r => r.fin)) : jo.ini);
       ult.fin = hm(Math.min(ahora, jo.fin));
@@ -109,7 +147,6 @@ const VTrabajo = {
     f.innerHTML =
       '<label class="campo-f ancho"><span>Orden de trabajo</span><select id="avOT" required>' + this.opcionesOT(!todos) + '</select><small id="avOTinfo" class="muted"></small></label>' +
       '<div class="ancho" id="avPasoBox"></div>' +
-      (todos ? '<label class="campo-f"><span>Operario</span><select id="avOper">' + F.operarios.map(o => '<option' + (o === Sesion.p.operario ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select></label>' : '') +
       '<label class="campo-f"><span>Fecha</span><input type="date" id="avFecha" value="' + isoDia(hoy0()) + '" max="' + isoDia(hoy0()) + '" required></label>' +
       '<div class="campo-f"><span>Horario</span><div class="horas"><input type="time" id="avIni" value="' + esc(ult.ini || '06:00') + '" required><span>→</span><input type="time" id="avFin" value="' + esc(ult.fin || '14:00') + '" required><b class="num" id="avDur"></b></div>' +
         '<div class="chips mini" id="avAtajos">' + atajosU.map(h => '<button type="button" data-h="' + h + '"' + (jo && (h === hm(jo.ini) || h === hm(jo.fin)) ? ' class="jor-h" title="Tu jornada"' : '') + '>' + h + '</button>').join('') + '</div></div>' +
@@ -132,7 +169,8 @@ const VTrabajo = {
       $('#avDur', f).textContent = fmt1(m / 60) + ' h';
       $('#avDur', f).classList.toggle('mal', m === 0 || m > 960);
     };
-    if ($('#avOper', f)) $('#avOper', f).onchange = () => $('#avOT', f).dispatchEvent(new Event('change'));
+    Nuevo.chips($('.chips[data-campo="maquina"]', f), 'maquina');
+    Nuevo.select($('#avMotivo', f), 'motivo', () => ({ tipo: 'Laboral', computo: 'Trabajo' }));
     $('#avIni', f).oninput = dur;
     $('#avFin', f).oninput = dur;
     dur();
@@ -143,7 +181,7 @@ const VTrabajo = {
       const rep = $('#avRepetir', f);
       rep.hidden = !prev;
       rep.onclick = () => { if (prev) { $('#avTxt', f).value = prev.avance; } };
-      const yo = todos && $('#avOper', f) ? $('#avOper', f).value : Sesion.p.operario;
+      const yo = this.op();
       $('#avPasoBox', f).innerHTML = o ? PasosUI.campo(o, 'avPaso', undefined, yo) : '';
       if (o) PasosUI.enlazar(f, 'avPaso', o);
     };
@@ -155,7 +193,7 @@ const VTrabajo = {
         maquina: elegido('maquina'), lugar: elegido('lugar'), motivo: $('#avMotivo', f).value, avance: $('#avTxt', f).value.trim(),
         paso: $('#avPaso', f) ? $('#avPaso', f).value : ''
       };
-      if (todos && $('#avOper', f)) datos.operario = $('#avOper', f).value;
+      if (todos) { datos.operario = this.op(); if (!datos.operario) { toast('Elegí el operario', 'warn'); return; } }
       const falta = !datos.ot ? 'Elegí la OT' : !datos.maquina ? 'Elegí la máquina usada' : !datos.motivo ? 'Elegí el motivo de parada' : datos.avance.length < 3 ? 'Describí lo que hiciste' : '';
       if (falta) { toast(falta, 'warn'); return; }
       almacen.set('tcmp-ult-avance', { ini: datos.fin, fin: datos.fin === '14:00' ? '18:00' : '14:00', maquina: datos.maquina, lugar: datos.lugar });
@@ -192,6 +230,7 @@ const VTrabajo = {
       $$('.mat-f', f).forEach(row => {
         const i = Number(row.dataset.i);
         Combo.crear($('.mat-n', row), {
+          nuevo: Nuevo.combo($('.mat-n', row), 'material', null, n => { const x = M.materiales.find(z => z.material === n); mats[i].material = n; mats[i].unidad = x ? x.unidad : 'u'; const u = $('.mat-u', row); u.value = mats[i].unidad; u.disabled = true; }),
           opciones: () => M.materiales.map(x => ({ v: x.material, extra: x.unidad })),
           permitirNuevo: crea,
           textoNuevo: () => '(catálogo de materiales)',

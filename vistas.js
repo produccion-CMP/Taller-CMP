@@ -116,10 +116,14 @@ const BarraFiltros = {
     $$('.seg').forEach(seg => {
       const on = $('button.on', seg);
       const p = $('.seg-pill', seg);
+      if (!p) return;
       if (!on) { p.style.opacity = 0; return; }
       p.style.opacity = 1;
       p.style.left = on.offsetLeft + 'px';
       p.style.width = on.offsetWidth + 'px';
+      p.style.top = on.offsetTop + 'px';
+      p.style.height = on.offsetHeight + 'px';
+      p.style.bottom = 'auto';
     });
   },
   enlazar() {
@@ -584,6 +588,9 @@ const VRegistros = {
     const p = $('.seg-pill', seg);
     p.style.left = on.offsetLeft + 'px';
     p.style.width = on.offsetWidth + 'px';
+    p.style.top = on.offsetTop + 'px';
+    p.style.height = on.offsetHeight + 'px';
+    p.style.bottom = 'auto';
   },
   actualizar() {
     ['ots', 'regs', 'cierres'].forEach(k => { const n = $('#n-' + k); if (n) n.textContent = this.defs[k].filas().length; });

@@ -5,7 +5,12 @@ const Crono = {
   cont: null,
   clave() { return 'tcmp-crono-' + (Sesion.p ? Sesion.p.usuario : ''); },
   estado() { const e = almacen.get(this.clave(), null); return e && typeof e === 'object' ? e : { estado: '' }; },
-  guardar(e) { almacen.set(this.clave(), e); },
+  guardar(e) {
+    const prev = this.estado();
+    if (e && e.estado && e.operario === undefined && prev.operario) e.operario = prev.operario;
+    almacen.set(this.clave(), e);
+  },
+  op(e) { return (e && e.operario) || Sesion.p.operario; },
   hhmm(d) { return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); },
   dur(ms) {
     const s = Math.max(0, Math.floor(ms / 1000));
@@ -21,13 +26,13 @@ const Crono = {
     return m ? m.motivo : '';
   },
   ventanaDia(d) {
-    const j = App.M.jornadas.get(d.getTime() + '|' + Sesion.p.operario);
+    const j = App.M.jornadas.get(d.getTime() + '|' + this.op(this.estado()));
     if (j) return [j.ini, j.fin];
     const ini = Reloj.inicioEstimado();
     return [ini, ini + 480];
   },
   ventanaReal(d, primero) {
-    const j = App.M.jornadas.get(d.getTime() + '|' + Sesion.p.operario);
+    const j = App.M.jornadas.get(d.getTime() + '|' + this.op(this.estado()));
     if (j) return [j.ini, Math.min(j.fin, 1440)];
     if (!primero) return null;
     const ini = Reloj.inicioEstimado();
@@ -51,6 +56,7 @@ const Crono = {
       if (z - a < 1) continue;
       const hm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
       const datos = { fecha: isoDia(dia), desde: hm(a), hasta: hm(Math.min(z, 1439)), motivo: e.motivoPausa, ot: conOT ? e.ot : '', detalle, origen: 'pausa' };
+      if (e.operario) datos.operario = e.operario;
       Cola.agregar('justificar', datos, 'Justificación ' + datos.desde + '–' + datos.hasta + ' · ' + e.motivoPausa);
       n++;
     }
@@ -68,7 +74,7 @@ const Crono = {
     this.cont = cont;
     clearInterval(this.tic);
     const e = this.estado();
-    if (!Sesion.p.operario) { cont.innerHTML = vacio('Tu usuario no tiene un operario vinculado. Pedile al administrador que lo vincule para usar el cronómetro.'); return; }
+    if (!Sesion.p.operario && !puede('avance.todos')) { cont.innerHTML = vacio('Tu usuario no tiene un operario vinculado. Pedile al administrador que lo vincule para usar el cronómetro.'); return; }
     if (e.estado === 'corriendo' && this.olvidado(e)) { this.vistaActiva(e); this.confirmarOlvido(e); return; }
     if (e.estado === 'corriendo' || e.estado === 'pausado') this.vistaActiva(e);
     else this.vistaInicio();
@@ -77,7 +83,7 @@ const Crono = {
   corte(e) {
     const ini = new Date(e.inicio);
     const d = new Date(ini); d.setHours(0, 0, 0, 0);
-    const j = App.M.jornadas.get(d.getTime() + '|' + Sesion.p.operario);
+    const j = App.M.jornadas.get(d.getTime() + '|' + this.op(this.estado()));
     return j ? new Date(d.getTime() + (j.fin + 60) * 60000) : new Date(ini.getTime() + 10 * 3600000);
   },
   olvidado(e) { return Hora.ahora() > this.corte(e); },
@@ -85,7 +91,7 @@ const Crono = {
     const ini = new Date(e.inicio);
     const corte = this.corte(e);
     const d = new Date(ini); d.setHours(0, 0, 0, 0);
-    const j = App.M.jornadas.get(d.getTime() + '|' + Sesion.p.operario);
+    const j = App.M.jornadas.get(d.getTime() + '|' + this.op(this.estado()));
     const sug = j ? new Date(d.getTime() + Math.min(j.fin, 1439) * 60000) : new Date(Math.min(corte - 3600000, ini.getTime() + 8 * 3600000));
     const motivos = App.M.form.motivos.filter(m => m.computo === 'Trabajo' && Datos.clave(m.motivo) !== 'pausa');
     const pre = motivos.find(m => /^findejornada/.test(Datos.clave(m.motivo))) || motivos[0];
@@ -128,10 +134,11 @@ const Crono = {
         '<button class="cr-play" id="crIniciar" aria-label="Iniciar"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><span>Iniciar</span></button>' +
       '</div>';
     this.enlazarChips();
+    Nuevo.chips($('.chips[data-campo="crMaq"]', this.cont), 'maquina');
     $('#crOT').onchange = () => {
       const o = this.ot($('#crOT').value);
       $('#crOTinfo').textContent = o ? [o.desc, o.equipo, fmt1(o.hh) + ' h acumuladas'].filter(Boolean).join(' · ') : '';
-      $('#crPasoBox').innerHTML = o ? PasosUI.campo(o, 'crPaso', undefined, Sesion.p.operario) : '';
+      $('#crPasoBox').innerHTML = o ? PasosUI.campo(o, 'crPaso', undefined, VTrabajo.op()) : '';
       if (o) { PasosUI.enlazar(this.cont, 'crPaso', o); this.maqDePaso('crPaso', 'crMaq', o); }
     };
     $('#crIniciar').onclick = () => {
@@ -140,10 +147,12 @@ const Crono = {
       const lug = this.elegido('crLug');
       if (!ot) { toast('Elegí la OT', 'warn'); return; }
       if (!maq) { toast('Elegí la máquina', 'warn'); return; }
+      const opSel = VTrabajo.op();
+      if (!opSel) { toast('Elegí el operario', 'warn'); return; }
       const paso = $('#crPaso') ? $('#crPaso').value : '';
-      this.guardar({ estado: 'corriendo', ot, paso, maquina: maq, lugar: lug, inicio: Hora.ahora().toISOString() });
+      this.guardar({ estado: 'corriendo', ot, paso, maquina: maq, lugar: lug, inicio: Hora.ahora().toISOString(), operario: opSel !== Sesion.p.operario ? opSel : '' });
       almacen.set('tcmp-ult-avance', Object.assign(almacen.get('tcmp-ult-avance', {}), { maquina: maq, lugar: lug }));
-      toast('Cronómetro iniciado en ' + ot, 'ok', 2500);
+      toast('Cronómetro iniciado en ' + ot + (opSel !== Sesion.p.operario ? ' para ' + opSel : ''), 'ok', 2500);
       this.montar(this.cont);
     };
   },
@@ -157,7 +166,7 @@ const Crono = {
       '<div class="cr-activo ' + (corriendo ? 'corre' : 'pausa') + '">' +
         '<div class="cr-reloj"><svg viewBox="0 0 220 220" aria-hidden="true"><circle class="cr-pista" cx="110" cy="110" r="96"/><circle class="cr-seg" cx="110" cy="110" r="96" id="crArco"/><circle class="cr-orbita" cx="110" cy="110" r="106"/></svg>' +
           '<div class="cr-centro"><small>' + (corriendo ? 'Trabajando' : 'En pausa') + '</small><b class="num" id="crTiempo">' + this.dur(Hora.ahora() - desde) + '</b><span>' + (corriendo ? 'desde las ' : 'parado desde las ') + this.hhmm(desde) + '</span></div></div>' +
-        '<div class="cr-info"><b class="num">' + esc(e.ot) + '</b><p>' + esc(o ? o.desc : '') + '</p><div class="cr-tags">' + (px ? chip('Paso ' + px.etapa + ': ' + px.tarea, 'var(--accent)') : '') + chip(e.maquina, Graficos.T().serie[2]) + chip(e.lugar, Graficos.T().serie[0]) + (corriendo ? '' : chip('Motivo: ' + e.motivoPausa, Graficos.T().motivo.Incidencia)) + '</div></div>' +
+        '<div class="cr-info">' + (e.operario ? '<small class="cr-de">Cronómetro de <b>' + esc(e.operario) + '</b></small>' : '') + '<b class="num">' + esc(e.ot) + '</b><p>' + esc(o ? o.desc : '') + '</p><div class="cr-tags">' + (px ? chip('Paso ' + px.etapa + ': ' + px.tarea, 'var(--accent)') : '') + chip(e.maquina, Graficos.T().serie[2]) + chip(e.lugar, Graficos.T().serie[0]) + (corriendo ? '' : chip('Motivo: ' + e.motivoPausa, Graficos.T().motivo.Incidencia)) + '</div></div>' +
         '<div class="cr-botones">' +
           (corriendo
             ? '<button class="btn grande warn-b" id="crPausa">' + this.ico('pausa') + 'Pausa / parada</button><button class="btn grande" id="crCambiar">' + this.ico('cambiar') + 'Cambiar de OT</button><button class="btn pri grande" id="crFin">' + this.ico('fin') + 'Finalizar</button>'
@@ -268,7 +277,7 @@ const Crono = {
         return;
       }
       if (modo === 'pausa') this.guardar({ estado: 'pausado', ot: e.ot, paso: e.paso || '', maquina: maq, lugar: e.lugar, pausaDesde: fin.toISOString(), motivoPausa: motivo.v, detallePausa: det });
-      else if (modo === 'cambiar') this.guardar({ estado: 'corriendo', ot: nueva, paso: (Datos.pasoSugerido(this.ot(nueva), Sesion.p.operario) || {}).id || '', maquina: maq, lugar: e.lugar, inicio: fin.toISOString() });
+      else if (modo === 'cambiar') this.guardar({ estado: 'corriendo', ot: nueva, paso: (Datos.pasoSugerido(this.ot(nueva), this.op(e)) || {}).id || '', maquina: maq, lugar: e.lugar, inicio: fin.toISOString() });
       else this.guardar({ estado: '' });
       if (ok) toast(modo === 'cambiar' ? 'Tramo guardado. Ahora en ' + nueva : 'Tramo guardado', 'ok', 3000);
       VTrabajo.listas();
@@ -284,7 +293,7 @@ const Crono = {
     this.enlazarChips(p);
     $('#oOT', p).onchange = () => {
       const o = this.ot($('#oOT', p).value);
-      $('#oPasoBox', p).innerHTML = o ? PasosUI.campo(o, 'oPaso', undefined, Sesion.p.operario) : '';
+      $('#oPasoBox', p).innerHTML = o ? PasosUI.campo(o, 'oPaso', undefined, this.op(e)) : '';
       if (o) { PasosUI.enlazar(p, 'oPaso', o); this.maqDePaso('oPaso', 'oMaq', o, p); }
     };
     $('#fOtra', p).onsubmit = ev => {
@@ -303,6 +312,7 @@ const Crono = {
     if (fin - ini < 60000) { if (!silencioso) toast('El tramo duró menos de un minuto: no se registra', 'warn', 4000); return false; }
     const datos = { ot: e.ot, paso: e.paso || '', fecha: isoDia(ini), ini: this.hhmm(ini), fin: this.hhmm(fin), maquina: maquina, lugar: e.lugar, motivo: motivo, avance: avance, origen: 'cronometro' };
     if (marca) datos.marca = marca;
+    if (e.operario) datos.operario = e.operario;
     Cola.agregar('registrarAvance', datos, e.ot + ' · ' + fmtFC(ini) + ' ' + datos.ini + '–' + datos.fin + ' · ' + motivo);
     almacen.set('tcmp-ult-avance', Object.assign(almacen.get('tcmp-ult-avance', {}), { maquina: maquina, lugar: e.lugar }));
     Cola.procesar();

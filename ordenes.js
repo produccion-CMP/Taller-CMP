@@ -116,11 +116,13 @@ const EditorOT = {
       permitirNuevo: crea,
       textoNuevo: () => elegido('grupo') ? 'y se asociará a ' + elegido('grupo') : '',
       textoNoPermitido: msgNo('sectores' + (elegido('grupo') ? ' de ' + elegido('grupo') : '')),
+      nuevo: Nuevo.combo($('#eoSector', p), 'sector', () => ({ solicitante: elegido('grupo') }), n => { todosSectores.push(n); }),
       vacio: () => elegido('grupo') ? 'No hay sectores asociados a ' + elegido('grupo') : 'Sin sectores',
       alElegir: () => { comboEquipo.revisar(); cambio(); }
     });
     const equiposDe = sec => M.equipos.filter(e => !sec || Datos.clave(e.sector) === Datos.clave(sec));
     const comboEquipo = Combo.crear($('#eoEquipo', p), {
+      nuevo: Nuevo.combo($('#eoEquipo', p), 'equipo', () => ({ sector: Combo.prolijo($('#eoSector', p).value) }), () => { confirmarEquipo = true; }),
       opciones: () => equiposDe($('#eoSector', p).value).map(e => ({ v: e.equipo, extra: e.sector })),
       permitirNuevo: crea,
       textoNuevo: () => $('#eoSector', p).value ? 'en ' + $('#eoSector', p).value : '(elegí el sector)',
@@ -128,8 +130,8 @@ const EditorOT = {
       vacio: () => $('#eoSector', p).value ? 'No hay equipos cargados en ' + $('#eoSector', p).value : 'Sin equipos',
       alElegir: op => { if (op.extra && !$('#eoSector', p).value) $('#eoSector', p).value = op.extra; estado(); cambio(); }
     });
-    const comboPieza = Combo.crear($('#eoPieza', p), { opciones: () => piezas.map(v => ({ v })), permitirNuevo: crea, textoNuevo: () => '(lista de piezas)', textoNoPermitido: msgNo('piezas'), alElegir: () => cambio() });
-    const comboEqT = Combo.crear($('#eoEqT', p), { opciones: () => equiposTrabajo.map(v => ({ v })), permitirNuevo: crea, textoNuevo: () => '(lista de equipos de trabajo)', textoNoPermitido: msgNo('equipos de trabajo'), alElegir: () => cambio() });
+    const comboPieza = Combo.crear($('#eoPieza', p), { nuevo: Nuevo.combo($('#eoPieza', p), 'pieza', null, n => { if (!piezas.includes(n)) piezas.push(n); }), opciones: () => piezas.map(v => ({ v })), permitirNuevo: crea, textoNuevo: () => '(lista de piezas)', textoNoPermitido: msgNo('piezas'), alElegir: () => cambio() });
+    const comboEqT = Combo.crear($('#eoEqT', p), { nuevo: Nuevo.combo($('#eoEqT', p), 'equipoTrabajo', null, n => { if (!equiposTrabajo.includes(n)) equiposTrabajo.push(n); }), opciones: () => equiposTrabajo.map(v => ({ v })), permitirNuevo: crea, textoNuevo: () => '(lista de equipos de trabajo)', textoNoPermitido: msgNo('equipos de trabajo'), alElegir: () => cambio() });
     $$('.chips[data-campo] button', p).forEach(b => b.onclick = () => {
       const ya = b.classList.contains('on');
       $$('button', b.parentNode).forEach(z => z.classList.remove('on'));
@@ -147,6 +149,8 @@ const EditorOT = {
       estado();
       cambio();
     });
+    Nuevo.select($('#eoOper', p), 'operario');
+    Nuevo.select($('#eoPuesto', p), 'puesto');
     $('#eoOper', p).onchange = () => {
       const m = puestoDe[$('#eoOper', p).value];
       if (m && !$('#eoPuesto', p).value) $('#eoPuesto', p).value = Object.keys(m).sort((a, b) => m[b] - m[a])[0];
@@ -195,7 +199,10 @@ const EditorOT = {
       $$('.pz', p).forEach(fila => {
         const i = Number(fila.dataset.i);
         const z = pasos[i];
+        Nuevo.select($('.pz-maq', fila), 'maquina', null, n => { if (!maquinas.includes(n)) maquinas.splice(maquinas.length - 1, 0, n); pasos[i].maquina = n; $('.pz-resp', fila).innerHTML = opcResp(n, pasos[i].responsable); Nuevo.select($('.pz-resp', fila), 'operario'); });
+        Nuevo.select($('.pz-resp', fila), 'operario');
         if (!$('.pz-tarea', fila).readOnly) Combo.crear($('.pz-tarea', fila), {
+          nuevo: Nuevo.combo($('.pz-tarea', fila), 'tarea', null, n => { pasos[i].tarea = n; }),
           opciones: () => M.tareas.map(t => ({ v: t.tarea, extra: t.maquina })),
           permitirNuevo: crea,
           textoNuevo: () => '(catálogo de tareas)',

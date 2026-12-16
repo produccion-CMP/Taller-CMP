@@ -55,11 +55,14 @@ function construirNav() {
 }
 
 function ajustarNav() {
+  const top = $('.top');
   const nav = $('#nav');
-  if (!nav || window.innerWidth <= 600) { if (nav) nav.classList.remove('corta', 'iconos'); return; }
+  if (!top || !nav) return;
+  top.classList.remove('dos');
   nav.classList.remove('corta', 'iconos');
-  if (nav.scrollWidth > nav.clientWidth + 1) nav.classList.add('corta');
-  if (nav.scrollWidth > nav.clientWidth + 1) nav.classList.add('iconos');
+  if (window.innerWidth > 860 && nav.scrollWidth > nav.clientWidth + 1) top.classList.add('dos');
+  document.documentElement.style.setProperty('--top-h', top.offsetHeight + 'px');
+  document.documentElement.style.setProperty('--nav-h', (window.innerWidth <= 860 ? nav.offsetHeight : 0) + 'px');
   moverPillNav();
 }
 
@@ -69,6 +72,9 @@ function moverPillNav() {
   if (!on || !p) return;
   p.style.left = on.offsetLeft + 'px';
   p.style.width = on.offsetWidth + 'px';
+  p.style.top = on.offsetTop + 'px';
+  p.style.height = on.offsetHeight + 'px';
+  p.style.bottom = 'auto';
 }
 
 function irA(v) {

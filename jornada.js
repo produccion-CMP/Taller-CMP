@@ -297,24 +297,45 @@ const JornadaUI = {
     };
   },
 
-  cargarPara() {
+  cargarPara(opIni) {
     const ops = (App.M.form.operarios || []).filter(o => !Datos.esTercero(o)).sort((a, b) => a.localeCompare(b, 'es'));
-    const ayer = new Date(hoy0().getTime() - DIA);
-    const p = Modal.abrir('<h2>Cargar jornada de un operario</h2><p class="muted">Para cuando el operario no declaró su turno. Se usa para contar las horas de bloqueo de sus OT y sus huecos. Hoy o ayer, hasta 8 h.</p>' +
-      '<form id="fJo" class="form" novalidate><label class="campo-f"><span>Operario</span><select id="joOp"><option value="">Elegí…</option>' + ops.map(o => '<option>' + esc(o) + '</option>').join('') + '</select></label>' +
-      '<label class="campo-f"><span>Día</span><select id="joDia"><option value="' + isoDia(hoy0()) + '">Hoy ' + fmtFC(hoy0()) + '</option><option value="' + isoDia(ayer) + '">Ayer ' + fmtFC(ayer) + '</option></select></label>' +
-      '<div class="campo-f ancho"><span>Turno</span><div class="horas"><input type="time" id="joIni" value="07:00"><span>→</span><input type="time" id="joFin" value="15:00"></div></div>' +
-      '<div class="acciones ancho"><button type="button" class="btn ghost" data-cerrar>Cancelar</button><button class="btn pri" id="joOk">' + ICON.ok + 'Guardar</button></div></form>');
+    const min = isoDia(new Date(hoy0().getTime() - 31 * DIA));
+    const max = isoDia(new Date(hoy0().getTime() + 31 * DIA));
+    const p = Modal.abrir('<h2>Turno de un operario</h2><p class="muted">Cargalo antes (planificado), durante o después (hasta 31 días). Se usa para medir sus huecos y las horas de bloqueo de sus OT. Hasta 8 h: lo demás es extra.</p>' +
+      '<form id="fJo" class="form" novalidate><label class="campo-f"><span>Operario</span><select id="joOp"><option value="">Elegí…</option>' + ops.map(o => '<option' + (o === opIni ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select></label>' +
+      '<label class="campo-f"><span>Día</span><input type="date" id="joDia" value="' + isoDia(hoy0()) + '" min="' + min + '" max="' + max + '"></label>' +
+      '<div class="campo-f ancho"><span>Turno</span><div class="horas"><input type="time" id="joIni" value="07:00"><span>→</span><input type="time" id="joFin" value="15:00"><b class="num" id="joDur"></b></div><small class="muted" id="joPrev"></small></div>' +
+      '<div class="acciones ancho"><button type="button" class="btn ghost" data-cerrar>Cancelar</button><button class="btn pri" id="joOk">' + ICON.ok + 'Guardar turno</button></div></form>');
     $$('[data-cerrar]', p).forEach(b => b.onclick = () => Modal.cerrar());
+    const previo = () => {
+      const op = $('#joOp', p).value;
+      const d = Datos.parseFecha($('#joDia', p).value.split('-').reverse().join('/'));
+      const j = op && d ? App.M.jornadas.get(d.getTime() + '|' + op) : null;
+      if (j) { $('#joIni', p).value = this.hm(j.ini); $('#joFin', p).value = this.hm(j.fin); }
+      $('#joPrev', p).textContent = j ? 'Ya tenía turno ese día: se reemplaza.' : '';
+      dur();
+    };
+    const dur = () => { const a = Datos.parseHora($('#joIni', p).value); const z = Datos.parseHora($('#joFin', p).value); const d = a == null || z == null ? 0 : (z - a + 1440) % 1440; $('#joDur', p).textContent = fmt1(d / 60) + ' h'; $('#joDur', p).classList.toggle('mal', d < 30 || d > 480); };
+    $('#joOp', p).onchange = previo;
+    $('#joDia', p).onchange = previo;
+    $('#joIni', p).oninput = dur;
+    $('#joFin', p).oninput = dur;
+    previo();
     $('#fJo', p).onsubmit = ev => {
       ev.preventDefault();
       const op = $('#joOp', p).value;
       const a = Datos.parseHora($('#joIni', p).value);
       const z = Datos.parseHora($('#joFin', p).value);
       const d = z == null || a == null ? 0 : (z - a + 1440) % 1440;
+      const dia = $('#joDia', p).value;
       if (!op) { toast('Elegí el operario', 'warn'); return; }
+      if (!dia || dia < min || dia > max) { toast('El día tiene que estar dentro de los 31 días de hoy', 'warn'); return; }
       if (d < 30 || d > 480) { toast('El turno debe durar entre 30 min y 8 h', 'warn'); return; }
-      this.enviar('jornadaGuardar', { operario: op, fecha: $('#joDia', p).value, inicio: $('#joIni', p).value, fin: $('#joFin', p).value }, $('#joOk', p), 'Jornada de ' + op + ' guardada');
+      const datos = { operario: op, fecha: dia, inicio: $('#joIni', p).value, fin: $('#joFin', p).value };
+      const fe = Datos.parseFecha(dia.split('-').reverse().join('/'));
+      if (fe) { const k = fe.getTime() + '|' + op; const prev = App.M.jornadas.get(k) || {}; App.M.jornadas.set(k, Object.assign({}, prev, { fecha: fe, operario: op, ini: a, fin: z <= a ? z + 1440 : z })); App.M._idxT = null; }
+      this.enviar('jornadaGuardar', datos, $('#joOk', p), 'Turno de ' + op + ' · ' + dia.split('-').reverse().join('/') + ' ' + datos.inicio + '–' + datos.fin);
+      if (typeof VTrabajo !== 'undefined') VTrabajo.pintarTurno();
     };
   },
 
