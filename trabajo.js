@@ -1,5 +1,48 @@
 'use strict';
 
+const FormBorrador = {
+  k(n) { return 'tcmp-bf-' + ((Sesion.p && (Sesion.p.usuario || Sesion.p.nombre)) || 'x') + '-' + n; },
+  leer(n) { const x = almacen.get(this.k(n), null); return x && Date.now() - x.t < 7 * 86400000 ? x.v : null; },
+  borrar(n) { almacen.del(this.k(n)); },
+  guardar(n, v, vacio) { if (vacio) this.borrar(n); else almacen.set(this.k(n), { t: Date.now(), v }); },
+  capturar(f) {
+    const v = { c: {}, ch: {} };
+    $$('input[id], select[id], textarea[id]', f).forEach(el => { if (!el.closest('.nv-panel')) v.c[el.id] = el.type === 'checkbox' ? el.checked : el.value; });
+    $$('.chips[data-campo]', f).forEach(c => { const on = $('button.on', c); v.ch[c.dataset.campo] = on ? on.dataset.v : ''; });
+    return v;
+  },
+  aplicar(f, v, saltar) {
+    Object.keys(v.c || {}).forEach(id => {
+      if (saltar && saltar.includes(id)) return;
+      const el = f.querySelector('#' + CSS.escape(id));
+      if (!el) return;
+      if (el.type === 'checkbox') el.checked = !!v.c[id];
+      else if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === v.c[id])) return;
+      else el.value = v.c[id];
+    });
+    Object.keys(v.ch || {}).forEach(k => {
+      const c = $('.chips[data-campo="' + k + '"]', f);
+      if (!c || !v.ch[k]) return;
+      const b = [...c.querySelectorAll('button[data-v]')].find(x => x.dataset.v === v.ch[k]);
+      if (b) [...c.querySelectorAll('button[data-v]')].forEach(x => x.classList.toggle('on', x === b));
+    });
+  },
+  aviso(f, alDescartar) {
+    const d = document.createElement('div');
+    d.className = 'bf-aviso ancho';
+    d.innerHTML = '<span>' + ICON.ok + 'Recuperamos lo que estabas cargando.</span><button type="button" class="btn ghost sm">Descartar y empezar de nuevo</button>';
+    f.prepend(d);
+    $('button', d).onclick = alDescartar;
+  },
+  vigilar(f, guardar) {
+    let t = 0;
+    const prog = () => { clearTimeout(t); t = setTimeout(guardar, 250); };
+    f.addEventListener('input', prog);
+    f.addEventListener('change', prog);
+    f.addEventListener('click', e => { if (e.target.closest('.chips button, .pz-btn, #ciMas, .nv-ok')) prog(); });
+  }
+};
+
 const VTrabajo = {
   cronoMontado: false,
   montar() {
@@ -196,6 +239,8 @@ const VTrabajo = {
       if (todos) { datos.operario = this.op(); if (!datos.operario) { toast('Elegí el operario', 'warn'); return; } }
       const falta = !datos.ot ? 'Elegí la OT' : !datos.maquina ? 'Elegí la máquina usada' : !datos.motivo ? 'Elegí el motivo de parada' : datos.avance.length < 3 ? 'Describí lo que hiciste' : '';
       if (falta) { toast(falta, 'warn'); return; }
+      FormBorrador.borrar(claveB);
+      f.dataset.sucio = '';
       almacen.set('tcmp-ult-avance', { ini: datos.fin, fin: datos.fin === '14:00' ? '18:00' : '14:00', maquina: datos.maquina, lugar: datos.lugar });
       Cola.agregar('registrarAvance', datos, datos.ot + ' · ' + datos.fecha.split('-').reverse().join('/') + ' ' + datos.ini + '–' + datos.fin + ' · ' + datos.motivo);
       toast(navigator.onLine === false ? 'Guardado sin conexión: se envía al volver la señal' : 'Avance guardado, enviando…', 'ok', 3500);
@@ -203,6 +248,16 @@ const VTrabajo = {
       this.listas();
       await Cola.procesar();
     };
+    const claveB = 'avance-' + (opF || '');
+    const guardarB = () => { const v = FormBorrador.capturar(f); const vacio = !v.c.avOT && !(v.c.avTxt || '').trim(); FormBorrador.guardar(claveB, v, vacio); f.dataset.sucio = vacio ? '' : '1'; };
+    const prevB = FormBorrador.leer(claveB);
+    if (prevB) {
+      if (prevB.c.avOT && $('#avOT', f) && [...$('#avOT', f).options].some(o => o.value === prevB.c.avOT)) { $('#avOT', f).value = prevB.c.avOT; $('#avOT', f).dispatchEvent(new Event('change')); }
+      FormBorrador.aplicar(f, prevB, ['avOT']);
+      f.dataset.sucio = '1';
+      FormBorrador.aviso(f, () => { FormBorrador.borrar(claveB); f.dataset.sucio = ''; this.formAvance(); });
+    }
+    FormBorrador.vigilar(f, guardarB);
   },
 
   formCierre(otInicial) {
@@ -230,7 +285,7 @@ const VTrabajo = {
       $$('.mat-f', f).forEach(row => {
         const i = Number(row.dataset.i);
         Combo.crear($('.mat-n', row), {
-          nuevo: Nuevo.combo($('.mat-n', row), 'material', null, n => { const x = M.materiales.find(z => z.material === n); mats[i].material = n; mats[i].unidad = x ? x.unidad : 'u'; const u = $('.mat-u', row); u.value = mats[i].unidad; u.disabled = true; }),
+          nuevo: Nuevo.combo($('.mat-n', row), 'material', null, n => { const x = M.materiales.find(z => z.material === n); mats[i].material = n; mats[i].unidad = x ? x.unidad : 'u'; const u = $('.mat-u', row); u.value = mats[i].unidad; u.disabled = true; if (this.guardarCierre) this.guardarCierre(); }),
           opciones: () => M.materiales.map(x => ({ v: x.material, extra: x.unidad })),
           permitirNuevo: crea,
           textoNuevo: () => '(catálogo de materiales)',
@@ -255,6 +310,20 @@ const VTrabajo = {
       else { $('#ciFin', f).value = loc(new Date()); $('#ciFinInfo', f).textContent = ''; }
     };
     $$('.ci-pend .chip-b', f).forEach(b => b.onclick = () => { $('#ciOT', f).value = b.dataset.ot; $('#ciOT', f).dispatchEvent(new Event('change')); });
+    const guardarB = () => { leer(); const v = FormBorrador.capturar(f); v.mats = mats.map(m => Object.assign({}, m)); const vacio = !v.c.ciOT && !(v.c.ciTxt || '').trim() && !mats.some(m => m.material); FormBorrador.guardar('cierre', v, vacio); f.dataset.sucio = vacio ? '' : '1'; };
+    this.guardarCierre = guardarB;
+    const prevB = !otInicial && FormBorrador.leer('cierre');
+    if (prevB) {
+      if (prevB.c.ciOT && [...$('#ciOT', f).options].some(o => o.value === prevB.c.ciOT)) { $('#ciOT', f).value = prevB.c.ciOT; $('#ciOT', f).dispatchEvent(new Event('change')); }
+      FormBorrador.aplicar(f, prevB, ['ciOT']);
+      mats = (prevB.mats || []).map(m => Object.assign({ material: '', cantidad: '1', unidad: 'u' }, m));
+      pintar();
+      f.dataset.sucio = '1';
+      FormBorrador.aviso(f, () => { FormBorrador.borrar('cierre'); f.dataset.sucio = ''; this.formCierre(); });
+    } else if (otInicial) {
+      FormBorrador.borrar('cierre');
+    }
+    FormBorrador.vigilar(f, guardarB);
     if (otInicial) { $('#ciOT', f).value = otInicial; $('#ciOT', f).dispatchEvent(new Event('change')); }
     f.onsubmit = async e => {
       e.preventDefault();
@@ -266,6 +335,8 @@ const VTrabajo = {
       const d = { ot: $('#ciOT', f).value, desc: $('#ciTxt', f).value.trim(), materiales: lista.map(m => ({ material: m.material, cantidad: m.cantidad, unidad: m.unidad })), ini: $('#ciIni', f).value, fin: $('#ciFin', f).value, entregar: $('#ciEntregar', f).checked };
       const falta = !d.ot ? 'Elegí la OT' : d.desc.length < 3 ? 'Describí el trabajo realizado' : !d.ini || !d.fin ? 'Completá inicio y fin' : '';
       if (falta) { toast(falta, 'warn'); return; }
+      FormBorrador.borrar('cierre');
+      f.dataset.sucio = '';
       await enviarForm($('#ciEnviar', f), 'cerrarOT', d, () => 'OT ' + d.ot + ' cerrada' + (lista.length ? ' · ' + lista.length + ' materiales' : ''), 'Cierre de ' + d.ot, () => this.formCierre());
     };
   }

@@ -334,7 +334,7 @@ const Vivo = {
 
 function ocupado() {
   const a = document.activeElement;
-  return $('#modal').classList.contains('on') || (App.vista === 'admin' && Catalogos.pend && Catalogos.pend.size > 0) || !!(a && $('#app').contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  return $('#modal').classList.contains('on') || (App.vista === 'admin' && Catalogos.pend && Catalogos.pend.size > 0) || !!$('#app form[data-sucio="1"]') || !!$('#app .nv-panel') || !!(a && $('#app').contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
 }
 
 function aplicarDatos(crudo, o) {

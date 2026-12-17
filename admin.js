@@ -45,9 +45,10 @@ const VAdmin = {
     $('#admCuerpo').innerHTML = '<div class="tb-cuerpo"><table class="tabla"><thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Operario</th><th>Extras</th><th>Estado</th><th>Último acceso</th></tr></thead><tbody>' +
       I.usuarios.map((u, i) => '<tr data-u="' + esc(u.usuario) + '" style="--i:' + i + '"><td><b class="num">' + esc(u.usuario) + '</b></td><td>' + esc(u.nombre) + '</td><td><span class="rol-chip r-' + esc(u.rol) + '">' + esc(this.nombreRol(u.rol)) + '</span></td><td>' + esc(u.operario || '—') + '</td><td>' +
         (u.extras.mas.length ? '<span class="extra mas">+' + u.extras.mas.length + '</span>' : '') + (u.extras.menos.length ? '<span class="extra menos">−' + u.extras.menos.length + '</span>' : '') + '</td><td>' +
-        (u.activo ? chip('Activo', Graficos.T().estado['Entregado']) : chip('Inactivo', '#8e8e93')) + (u.cambiarClave ? ' <small class="faint">clave temporal</small>' : '') + '</td><td class="nw">' + fh(u.ultimoAcceso) + '</td></tr>').join('') +
+        (u.activo ? chip('Activo', Graficos.T().estado['Entregado']) : chip('Inactivo', '#8e8e93')) + (u.cambiarClave ? ' <small class="faint">clave temporal</small>' : '') + '</td><td class="nw" data-v="' + esc(u.ultimoAcceso ? String(new Date(u.ultimoAcceso).getTime() || '') : '') + '">' + fh(u.ultimoAcceso) + '</td></tr>').join('') +
       '</tbody></table></div>';
     $$('#admCuerpo tbody tr').forEach(tr => tr.onclick = () => this.editar(I.usuarios.find(u => u.usuario === tr.dataset.u)));
+    OrdenUI.tablas($('#admCuerpo'));
   },
   editar(u) {
     const I = this.info;
@@ -151,9 +152,10 @@ const VAdmin = {
   auditoria(lista) {
     $('#admAcc').innerHTML = '';
     const nombres = { preOT: 'Pre-OT cargada', generarOT: 'OT generada', editarOT: 'OT editada', equipoCrear: 'Equipo agregado', equipoEditar: 'Equipo editado', equipoEliminar: 'Equipo eliminado', maquinaCrear: 'Máquina agregada', maquinaRenombrar: 'Máquina renombrada', maquinaEliminar: 'Máquina eliminada', operarioCrear: 'Operario agregado', operarioRenombrar: 'Operario renombrado', competencia: 'Competencia', motivoCrear: 'Motivo agregado', motivoEditar: 'Motivo editado', motivoEliminar: 'Motivo eliminado', listaEditar: 'Lista editada', repararReferencia: 'Reparación de OT', login: 'Ingreso', avance: 'Registro de avance', cerrarOT: 'Cierre de OT', crearOT: 'Nueva OT', usuarioCrear: 'Usuario creado', usuarioEditar: 'Usuario editado', rolEditar: 'Rol editado', cambiarClave: 'Cambio de clave', informeCorreo: 'Informe enviado', reasignarOT: 'OT reasignada', mantRealizado: 'Mantenimiento hecho', mantEditar: 'Mantenimiento editado', listaAgregar: 'Valor agregado a lista', sectorAsociar: 'Sector asociado', tareaCrear: 'Tarea agregada', tareaEditar: 'Tarea editada', tareaEliminar: 'Tarea eliminada', pasosOT: 'Pasos de OT' };
-    $('#admCuerpo').innerHTML = lista.length ? '<div class="tb-cuerpo"><table class="tabla"><thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr></thead><tbody>' +
-      lista.map((a, i) => { const d = new Date(a.fecha); return '<tr style="--i:' + Math.min(i, 30) + '"><td class="nw num">' + (isNaN(d) ? esc(a.fecha) : fmtFC(d) + ' ' + fmtHora(d.getHours() * 60 + d.getMinutes())) + '</td><td>' + esc(a.usuario) + '</td><td>' + esc(nombres[a.accion] || a.accion) + '</td><td class="desc">' + esc(a.detalle) + '</td></tr>'; }).join('') +
+    $('#admCuerpo').innerHTML = lista.length ? '<div class="tb-cuerpo"><table class="tabla" data-orden-ini="0" data-orden-dir="-1"><thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr></thead><tbody>' +
+      lista.map((a, i) => { const d = new Date(a.fecha); return '<tr style="--i:' + Math.min(i, 30) + '"><td class="nw num" data-v="' + (isNaN(d) ? '' : d.toISOString()) + '">' + (isNaN(d) ? esc(a.fecha) : fmtFC(d) + ' ' + fmtHora(d.getHours() * 60 + d.getMinutes())) + '</td><td>' + esc(a.usuario) + '</td><td>' + esc(nombres[a.accion] || a.accion) + '</td><td class="desc">' + esc(a.detalle) + '</td></tr>'; }).join('') +
       '</tbody></table></div><p class="muted">Últimas 300 acciones.</p>' : vacio('Sin movimientos registrados');
+    OrdenUI.tablas($('#admCuerpo'));
   }
 };
 
@@ -207,6 +209,7 @@ const Catalogos = {
     this.enlazarSectores();
     this.enlazarTareas();
     this.enlazarMateriales();
+    OrdenUI.todo($('#admCuerpo'));
     $('#catDescartar').onclick = () => { this.pend.clear(); this.render(); toast('Cambios descartados', 'ok', 2000); };
     $('#catGuardar').onclick = () => this.guardarTodo();
   },
@@ -431,4 +434,67 @@ const Catalogos = {
       $('.lst-g', box).remove();
     });
   }
+};
+
+const OrdenUI = {
+  estado: {},
+  ETQ: { 'mot-tipo': 'Tipo', 'mot-comp': 'Cómputo', 'mat-uc': 'Unidad', 'tar-m': 'Máquina' },
+  comparar(a, b) {
+    const na = /^-?\d/.test(a) ? Number(String(a).replace(/\./g, '').replace(',', '.').replace(/[^\d.-].*$/, '')) : NaN;
+    const nb = /^-?\d/.test(b) ? Number(String(b).replace(/\./g, '').replace(',', '.').replace(/[^\d.-].*$/, '')) : NaN;
+    if (!isNaN(na) && !isNaN(nb)) return na - nb;
+    return String(a).localeCompare(String(b), 'es', { numeric: true, sensitivity: 'base' });
+  },
+  valor(el) {
+    if (!el) return '';
+    if (el.dataset && el.dataset.v != null && el.matches('td,th')) return el.dataset.v;
+    const s = el.matches('select') ? el : el.querySelector('select');
+    if (s) return s.value;
+    const c = el.querySelector('input[type=checkbox]');
+    if (c) return c.checked ? '1' : '0';
+    return el.textContent.trim();
+  },
+  boton(t, k, est) { return '<button type="button" class="ord-b' + (est.k === k ? ' on' : '') + '" data-k="' + k + '">' + esc(t) + '<i>' + (est.k === k ? (est.d < 0 ? '▼' : '▲') : '↕') + '</i></button>'; },
+  listas(raiz) {
+    $$('.cat-lista, .eq-g', raiz).forEach((lst, n) => {
+      const filas = $$(':scope > .cat-fila', lst);
+      if (filas.length < 2) { if (filas.length && !lst.previousElementSibling?.classList?.contains('ord-cab')) {} return; }
+      const blq = lst.closest('.cat-bloque');
+      const id = (blq ? $('h4', blq).textContent : '') + '|' + (lst.querySelector('h5') ? lst.querySelector('h5').textContent : n);
+      const est = this.estado[id] || (this.estado[id] = { k: 'n', d: 1 });
+      const ej = filas[0];
+      const cols = [{ k: 'n', t: 'Nombre', get: r => this.valor($('.cat-n', r)) }];
+      $$('select', ej).forEach((s, i) => { const c = Object.keys(this.ETQ).find(x => s.classList.contains(x)); cols.push({ k: 's' + i, t: c ? this.ETQ[c] : 'Valor', get: r => this.valor($$('select', r)[i]) }); });
+      if ($('small.num', ej)) cols.push({ k: 'u', t: 'Uso', get: r => this.valor($('small.num', r)) });
+      let cab = lst.querySelector(':scope > .ord-cab');
+      if (!cab) { cab = document.createElement('div'); cab.className = 'ord-cab'; const h = lst.querySelector(':scope > h5'); if (h) h.after(cab); else lst.prepend(cab); }
+      const aplicar = () => {
+        const c = cols.find(x => x.k === est.k) || cols[0];
+        const tmp = $$(':scope > .cat-fila', lst).sort((a, b) => est.d * this.comparar(c.get(a), c.get(b)) || this.comparar(cols[0].get(a), cols[0].get(b)));
+        tmp.forEach(r => lst.appendChild(r));
+        cab.innerHTML = '<small class="faint">Ordenar por</small>' + cols.map(x => this.boton(x.t, x.k, est)).join('');
+        $$('.ord-b', cab).forEach(b => b.onclick = () => { if (est.k === b.dataset.k) est.d = -est.d; else { est.k = b.dataset.k; est.d = b.dataset.k === 'u' ? -1 : 1; } aplicar(); });
+      };
+      aplicar();
+    });
+    $$('.lst-chips', raiz).forEach(l => $$(':scope > .lst-c', l).sort((a, b) => this.comparar(a.dataset.v || a.textContent, b.dataset.v || b.textContent)).forEach(c => l.appendChild(c)));
+  },
+  tablas(raiz) {
+    $$('table.tabla', raiz).forEach((tb, n) => {
+      const body = tb.tBodies[0];
+      if (!body || body.rows.length < 2 || !tb.tHead) return;
+      const blq = tb.closest('.cat-bloque');
+      const id = 'tb|' + (blq ? $('h4', blq).textContent : (tb.closest('#admCuerpo') ? (App.admTab || 'adm') : '')) + '|' + n;
+      const est = this.estado[id] || (this.estado[id] = { k: tb.dataset.ordenIni || '0', d: tb.dataset.ordenDir ? Number(tb.dataset.ordenDir) : 1 });
+      const ths = Array.from(tb.tHead.rows[0].cells);
+      const aplicar = () => {
+        const j = Number(est.k);
+        Array.from(body.rows).sort((a, b) => est.d * this.comparar(this.valor(a.cells[j]), this.valor(b.cells[j])) || this.comparar(this.valor(a.cells[0]), this.valor(b.cells[0]))).forEach(r => body.appendChild(r));
+        ths.forEach((th, i) => { th.classList.add('ord-th'); th.classList.toggle('on', i === j); th.dataset.dir = i === j ? (est.d < 0 ? '▼' : '▲') : '↕'; th.setAttribute('aria-sort', i === j ? (est.d < 0 ? 'descending' : 'ascending') : 'none'); });
+      };
+      ths.forEach((th, i) => { th.tabIndex = 0; th.title = 'Ordenar por ' + th.textContent.trim(); th.onclick = () => { if (Number(est.k) === i) est.d = -est.d; else { est.k = String(i); est.d = 1; } aplicar(); }; th.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); th.onclick(); } }; });
+      aplicar();
+    });
+  },
+  todo(raiz) { this.listas(raiz || document); this.tablas(raiz || document); }
 };
