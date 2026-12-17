@@ -20,6 +20,8 @@ const Datos = (() => {
 
   const clave = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const limpio = s => String(s == null ? '' : s).replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const SIN_MAQ = 'Sin máquina';
+  const sinMaq = m => /^(ninguno|ninguna|sinmaquina|nousa|na)?$/.test(clave(m));
 
   const CORRECCIONES = {
     sector: { derscarga: 'Descarga', descarga: 'Descarga', produccion: 'Producción', matriceria: 'Matricería', secadero: 'Secadero', secaderomp: 'Secadero MP', rodados: 'Rodados', carga: 'Carga', silo: 'Silo', taller: 'Taller', insumo: 'Insumo' },
@@ -209,7 +211,7 @@ const Datos = (() => {
           asignado: limpio(val(f, c.asignado)) || (o ? o.operario : ''),
           sector: corregir('sector', val(f, c.sector)) || (o ? o.sector : ''),
           equipo: o ? o.equipo : '',
-          maquina: limpio(val(f, c.maquina)), operario: limpio(val(f, c.operario)),
+          maquina: sinMaq(val(f, c.maquina)) ? '' : limpio(val(f, c.maquina)), operario: limpio(val(f, c.operario)),
           avance: limpio(val(f, c.avance)), motivo,
           tipoMotivo: motivoTipo.get(clave(motivo)) || (motivo ? 'Otro' : ''),
           computo: motivoComp.get(clave(motivo)) || (motivo ? computoDefecto(motivo, '') : 'Trabajo'),
@@ -223,7 +225,7 @@ const Datos = (() => {
         r.demora = r.computo === 'Demora de tercero';
         r.interrupcion = r.computo === 'Interrupción';
         r.efectivas = r.computo === 'Trabajo' ? horas : 0;
-        r.maqH = r.computo === 'Trabajo' ? horas : 0;
+        r.maqH = r.computo === 'Trabajo' && r.maquina ? horas : 0;
         r.hh = r.demora ? 0 : horas;
         registros.push(r);
         if (o) {
@@ -298,6 +300,14 @@ const Datos = (() => {
       if (!id || !fe || a == null || z == null) return;
       justificaciones.push({ id, fecha: fe, operario: limpio(f[2]), desde: a, hasta: z, horas: (z - a) / 60, motivo: limpio(val(f, 6)), detalle: limpio(val(f, 7)), ot: idOT(val(f, 8)), estado: limpio(val(f, 9)) || 'Pendiente', registro: limpio(val(f, 10)), registrado: limpio(val(f, 11)), valido: limpio(val(f, 12)), validado: limpio(val(f, 13)), obs: limpio(val(f, 14)), control: limpio(val(f, 15)), filaReg: limpio(val(f, 16)) });
     });
+    const diasJustificados = new Map();
+    (H['Días sin registro OT'] || []).slice(1).forEach(f => {
+      const id = limpio(f[0]);
+      const ot = idOT(f[1]);
+      const fe = parseFecha(f[2]);
+      if (!id || !ot || !fe) return;
+      diasJustificados.set(ot + '|' + fe.getTime(), { id, ot, fecha: fe, operario: limpio(f[3]), motivo: limpio(f[4]), otRel: idOT(f[5]), detalle: limpio(f[6]), registro: limpio(f[7]) });
+    });
     const materialesOT = [];
     const tMat = H['Materiales OT'] || [];
     tMat.slice(1).forEach(f => {
@@ -319,8 +329,8 @@ const Datos = (() => {
     const iEnc = tOp.findIndex(f => clave(f[0]) === 'operario');
     if (iEnc >= 0) {
       const enc = tOp[iEnc].map(limpio);
-      competencias.maquinas = enc.slice(1).filter(m => m && clave(m) !== 'ninguna');
-      competencias.ninguna = enc.find(m => clave(m) === 'ninguna') || 'Ninguna';
+      competencias.maquinas = enc.slice(1).filter(m => m && !sinMaq(m));
+      competencias.ninguna = enc.find(m => clave(m) === 'ninguna') || enc.slice(1).find(m => m && sinMaq(m)) || 'Ninguna';
       tOp.slice(iEnc + 1).forEach(f => {
         const nombre = limpio(f[0]);
         if (!nombre) return;
@@ -368,13 +378,13 @@ const Datos = (() => {
     });
     ots.forEach(o => { if (o.pasos) o.pasos.sort((a, b) => a.etapa - b.etapa || a.n - b.n); });
 
-    const maquinas = (H['Maquinas'] || []).slice(1).map(f => limpio(f[0])).filter(x => x && clave(x) !== 'ninguna');
+    const maquinas = unicos((H['Maquinas'] || []).slice(1).map(f => limpio(f[0])).filter(x => x && !sinMaq(x)));
     const motivos = tMot.slice(1).filter(f => limpio(f[0])).map(f => ({ motivo: limpio(f[0]), tipo: limpio(f[1]) || 'Otro', computo: motivoComp.get(clave(corregir('motivo', f[0]))) || 'Trabajo' }));
     const operariosForm = unicos(competencias.operarios.map(o => o.nombre).filter(n => clave(n) !== 'tercero').concat(registros.map(r => r.operario)).filter(n => !/^Operario [A-Z]\d*$/.test(n)));
 
     return {
       ots, registros, cierres, competencias, calidad, omitidos: new Map((crudo.omitidos || []).map(x => [x[0], { motivo: x[1], usuario: x[2], fecha: x[3] }])), pasos,
-      materialesOT, jornadas, justificaciones, bloqueos: leerBloqueos(H['Bloqueos OT'], registros), textos: crudo.textos || [],
+      materialesOT, jornadas, justificaciones, diasJustificados, bloqueos: leerBloqueos(H['Bloqueos OT'], registros), textos: crudo.textos || [],
       justSinOT: crudo.justSinOT || ['Tarea asignada por el dueño', 'Sin trabajo disponible', 'Permiso', 'Médico', 'Capacitación', 'Reunión', 'Llegada tarde', 'Retiro anticipado'],
       materiales: (crudo.materiales || []).filter(x => !/^(ninguno|varios)$/.test(clave(x[0]))).map(x => ({ material: x[0], unidad: x[1] || 'u' })).sort((a, b) => a.material.localeCompare(b.material, 'es')),
       unidades: crudo.unidades || ['u'],
@@ -638,6 +648,58 @@ const Datos = (() => {
     return n;
   }
 
+  const DSR_OTRA_OT = 'Avance en otra OT';
+  const DSR_EXTRA = ['Feriado o día no laborable', 'Ausencia del operario'];
+  const DSR_DIAS = 31;
+
+  function diasSinRegistro(M, ahora, cubiertos) {
+    ahora = ahora || new Date();
+    const hoyT = diaInicio(ahora);
+    const lim = hoyT - DSR_DIAS * DIA_MS;
+    const I = indiceTiempo(M);
+    const cubre = new Set(cubiertos || []);
+    const porOT = new Map();
+    M.registros.forEach(r => {
+      if (!r.ot || !r.fecha) return;
+      const t = r.fecha.getTime();
+      let m = porOT.get(r.ot);
+      if (!m) porOT.set(r.ot, m = new Map());
+      const l = m.get(t);
+      if (l) l.push(r); else m.set(t, [r]);
+    });
+    const out = [];
+    M.ots.forEach(o => {
+      if (o.sinId || !o.operario || esTercero(o.operario)) return;
+      const dias = porOT.get(o.id);
+      if (!dias || dias.size < 2) return;
+      const ts = [...dias.keys()].sort((a, b) => a - b);
+      const blq = (I.blqOT.get(o.id) || []).filter(b => !b.historico);
+      for (let i = 0; i < ts.length - 1; i++) {
+        if (ts[i + 1] <= lim) continue;
+        const cand = unicos([o.operario].concat(dias.get(ts[i]).map(r => r.operario), dias.get(ts[i + 1]).map(r => r.operario)).filter(x => x && !esTercero(x)));
+        for (let t = diaInicio(ts[i] + DIA_MS + 3600000); t < ts[i + 1]; t = diaInicio(t + DIA_MS + 3600000)) {
+          if (t < lim || t >= hoyT || new Date(t).getDay() === 0) continue;
+          const k = o.id + '|' + t;
+          if (cubre.has(k) || M.diasJustificados.has(k)) continue;
+          if (blq.some(b => b.desde.getTime() < t + DIA_MS && (b.hasta || ahora).getTime() > t)) continue;
+          let sug = null;
+          for (const op of cand) {
+            const hs = new Map();
+            (I.porOpDia.get(op + '|' + t) || []).forEach(x => { if (x.r.ot && x.r.ot !== o.id && x.r.computo === 'Trabajo') hs.set(x.r.ot, (hs.get(x.r.ot) || 0) + (x.z - x.a) / 60); });
+            if (hs.size) { sug = { operario: op, otras: [...hs].map(([ot, horas]) => ({ ot, horas })).sort((a, b) => b.horas - a.horas) }; break; }
+          }
+          const jus = sug ? null : (I.jusOpDia.get(o.operario + '|' + t) || []).slice().sort((a, b) => (b.hasta - b.desde) - (a.hasta - a.desde))[0];
+          out.push({
+            ot: o.id, o, t, fecha: new Date(t), operario: sug ? sug.operario : o.operario,
+            otras: sug ? sug.otras : [], otRel: sug ? sug.otras[0].ot : '', motivo: sug ? DSR_OTRA_OT : (jus ? jus.motivo : ''),
+            previo: new Date(ts[i]), siguiente: new Date(ts[i + 1])
+          });
+        }
+      }
+    });
+    return out.sort((a, b) => b.t - a.t || a.ot.localeCompare(b.ot));
+  }
+
   function bloqueosVigentes(M, ahora) {
     ahora = ahora || new Date();
     const otMap = new Map(M.ots.map(o => [o.id, o]));
@@ -831,7 +893,7 @@ const Datos = (() => {
 
   function candidatos(M, maquina) {
     const C = M.competencias;
-    const mq = !maquina || clave(maquina) === 'ninguna' ? C.ninguna : maquina;
+    const mq = sinMaq(maquina) ? C.ninguna : maquina;
     const lista = C.operarios.filter(o => !esTercero(o.nombre)).map(o => ({ nombre: o.nombre, nivel: o.niveles[mq] || 0 }))
       .filter(o => o.nivel > 0 || (mq === C.ninguna && !C.operarios.some(z => !esTercero(z.nombre) && (z.niveles[mq] || 0) > 0))).sort((a, b) => b.nivel - a.nivel || a.nombre.localeCompare(b.nombre, 'es'));
     const ter = C.operarios.find(o => esTercero(o.nombre)) || ((M.form.operarios || []).find(esTercero) ? { nombre: M.form.operarios.find(esTercero) } : null);
@@ -858,7 +920,7 @@ const Datos = (() => {
   }
 
   return {
-    candidatos, esTercero, tiempoOT, tiemposOTs, tiempoOperario, bloqueosVigentes, horasBloqueo, diasHabiles, jornadasDe, diaJornada, PLAZO_JUST_H, etapaPendiente, avisoPaso, pasoSugerido, ESTADOS_PASO, COMPUTOS, esParada,
+    candidatos, esTercero, sinMaq, SIN_MAQ, diasSinRegistro, DSR_OTRA_OT, DSR_EXTRA, DSR_DIAS, tiempoOT, tiemposOTs, tiempoOperario, bloqueosVigentes, horasBloqueo, diasHabiles, jornadasDe, diaJornada, PLAZO_JUST_H, etapaPendiente, avisoPaso, pasoSugerido, ESTADOS_PASO, COMPUTOS, esParada,
     diasEntrega, cuartiles, reasignaciones, perdidasIncidencia,
     GRUPOS, GRUPO_CORTO, ESTADOS, CRITICIDADES, clave, limpio, claveCalidad,
     parseFecha, parseHora, parseDuracion, normalizar,

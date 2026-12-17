@@ -66,20 +66,21 @@ const JornadaUI = {
       extra: dias.filter(d => d.extraH > 0 && d.estadoExtra === 'Pendiente'),
       vencidos: dias.flatMap(d => d.huecos.filter(h => h.vencido)),
       bloqueos: Datos.bloqueosVigentes(M, Hora.ahora()).filter(b => b.habiles > 5),
-      fuera: dias.filter(d => d.jornada.cierre != null && !/^dentro/i.test(Datos.clave(d.jornada.ubicacion)))
+      fuera: dias.filter(d => d.jornada.cierre != null && !/^dentro/i.test(Datos.clave(d.jornada.ubicacion))),
+      diasOT: DiasOT.pendientes()
     };
   },
   contarAlertas() {
     if (!App.M || !puede('ot.cerrar')) return 0;
     const p = this.pendientesEncargado();
-    return p.jus.length + p.extra.length + p.vencidos.length + p.bloqueos.length;
+    return p.jus.length + p.extra.length + p.vencidos.length + p.bloqueos.length + p.diasOT.length;
   },
 
   tarjetaOperario() {
-    return tarjeta(1, 'jz-card', 'Mi jornada', 'Tu turno declarado, el cierre con ubicación y los huecos sin registro que tenés que justificar (plazo: ' + Datos.PLAZO_JUST_H + ' h)', '<div id="jzMia"></div>');
+    return tarjeta(1, 'jz-card', 'Mi jornada', 'Tu turno declarado, el cierre con ubicación, los huecos sin registro que tenés que justificar (plazo: ' + Datos.PLAZO_JUST_H + ' h) y los días salteados en tus OT', '<div id="jzMia"></div>');
   },
   tarjetaEncargado() {
-    return tarjeta(1, 'jz-card', 'Validación de jornadas', 'Justificaciones y horas extra para aprobar · huecos fuera de plazo · cierres fuera de planta (últimos 30 días)', '<div id="jzEnc"></div>');
+    return tarjeta(1, 'jz-card', 'Validación de jornadas', 'Justificaciones y horas extra para aprobar · huecos fuera de plazo · días salteados en OT · cierres fuera de planta (últimos 30 días)', '<div id="jzEnc"></div>');
   },
 
   pintarOperario() {
@@ -107,12 +108,15 @@ const JornadaUI = {
     h += '</div>';
     h += '<h4 class="jz-h">Por justificar <small>(' + huecos.length + ')</small></h4>' + (huecos.length ? '<div class="lista">' + huecos.map((x, i) =>
       '<div class="jz-fila' + (x.vencido ? ' vencido' : '') + '"><span class="dias num">' + fmtH(x.horas) + '</span><span class="fb-txt"><b>' + fmtFC(x.fecha) + ' · ' + this.hm(x.desde) + '–' + this.hm(x.hasta) + '</b><small class="' + (x.vencido ? 'txt-mal' : 'faint') + '">' + (x.vencido ? 'Fuera de plazo: figura como no justificado' : 'Justificá antes del ' + fmtFC(x.limite) + ' ' + this.hm(x.limite.getHours() * 60 + x.limite.getMinutes())) + '</small></span><button class="btn sm" data-jh="' + i + '">Justificar</button></div>').join('') + '</div>' : '<p class="muted">No tenés huecos sin registro en los últimos 7 días.</p>');
+    const dsr = DiasOT.mios();
+    h += '<div id="jzDsr">' + DiasOT.seccion(dsr, 'Días sin registro en mis OT', true, 'Tus OT no tienen días salteados (lunes a sábado, últimos ' + Datos.DSR_DIAS + ' días).') + '</div>';
     h += (pendCola.length ? '<p class="txt-warn">' + pendCola.length + ' envío(s) de jornada pendiente(s) de conexión.</p>' : '');
     h += mias.length ? '<h4 class="jz-h">Mis justificaciones</h4><div class="lista">' + mias.map(x => '<div class="jz-fila"><span class="dias num">' + fmtH(x.horas) + '</span><span class="fb-txt"><b>' + fmtFC(x.fecha) + ' · ' + this.hm(x.desde) + '–' + this.hm(x.hasta) + ' · ' + esc(x.motivo) + '</b><small>' + esc([x.ot, x.detalle].filter(Boolean).join(' · ')) + '</small>' + (x.obs ? '<small class="faint">Encargado: ' + esc(x.obs) + '</small>' : '') + '</span>' + this.pill(x.estado) + '</div>').join('') + '</div>' : '';
     box.innerHTML = h;
     $('#jzTurno').onclick = () => Jornada.pedir();
     if ($('#jzCerrar')) $('#jzCerrar').onclick = () => this.cerrar();
     $$('[data-jh]', box).forEach(b => b.onclick = () => this.justificar(huecos[Number(b.dataset.jh)]));
+    DiasOT.enlazar($('#jzDsr', box), dsr);
   },
 
   async cerrar(opts) {
@@ -220,6 +224,7 @@ const JornadaUI = {
       sec('Horas extra para validar', P.extra.length, P.extra.map((d, i) => '<div class="jz-fila"><span class="dias num">' + fmtH(d.extraH) + '</span><span class="fb-txt"><b>' + esc(d.jornada.operario) + ' · ' + fmtFC(d.jornada.fecha) + '</b><small>Turno ' + this.hm(d.jornada.ini) + '–' + this.hm(d.jornada.fin) + (d.jornada.cierre != null ? ' · cierre ' + this.hm(d.jornada.cierre) + ' · ' + esc(d.jornada.ubicacion) : ' · sin cierre (calculado por registros)') + '</small></span><span class="jz-acc"><button class="btn sm pri" data-xa="' + i + '">Aprobar</button><button class="btn sm" data-xe="' + i + '">Revisar</button></span></div>').join('')) +
       sec('Huecos sin justificar fuera de plazo', P.vencidos.length, P.vencidos.map((x, i) => '<div class="jz-fila vencido"><span class="dias num">' + fmtH(x.horas) + '</span><span class="fb-txt"><b>' + esc(x.operario) + ' · ' + fmtFC(x.fecha) + ' · ' + this.hm(x.desde) + '–' + this.hm(x.hasta) + '</b><small class="txt-mal">No justificado</small></span><button class="btn sm" data-jv="' + i + '">Justificar</button></div>').join('')) +
       sec('OT bloqueadas hace más de 5 días hábiles', P.bloqueos.length, P.bloqueos.map((b, i) => '<div class="jz-fila vencido"><span class="dias num">' + b.habiles + 'd</span><span class="fb-txt"><b>' + esc(b.ot) + ' · ' + esc(b.motivo) + '</b><small>' + esc(b.o ? b.o.operario : '') + ' · desde ' + Bloqueos.fh(b.desde) + ' · ' + fmtH(b.horas) + ' de turno' + (b.detalle ? ' · ' + esc(b.detalle) : '') + '</small></span><span class="jz-acc"><button class="btn sm" data-bo="' + i + '">Ver OT</button><button class="btn sm pri" data-bd="' + i + '">Desbloquear</button></span></div>').join('')) +
+      '<div id="jzDsrE">' + DiasOT.seccion(P.diasOT, 'Días sin registro en OT (lunes a sábado)', true, 'Ninguna OT tiene días salteados en los últimos ' + Datos.DSR_DIAS + ' días.') + '</div>' +
       (P.fuera.length ? sec('Cierres fuera de planta o sin ubicación', P.fuera.length, P.fuera.map(d => '<div class="jz-fila"><span class="dias num">' + this.hm(d.jornada.cierre) + '</span><span class="fb-txt"><b>' + esc(d.jornada.operario) + ' · ' + fmtFC(d.jornada.fecha) + '</b><small class="txt-warn">' + esc(d.jornada.ubicacion || 'Sin dato') + (d.jornada.controlCierre ? ' · ' + esc(d.jornada.controlCierre) : '') + '</small></span></div>').join('')) : '');
     $$('[data-ja]', box).forEach(b => b.onclick = () => this.validar(P.jus[Number(b.dataset.ja)], 'aprobar', b));
     $$('[data-je]', box).forEach(b => b.onclick = () => this.revisarJus(P.jus[Number(b.dataset.je)]));
@@ -229,6 +234,7 @@ const JornadaUI = {
     $$('[data-bo]', box).forEach(b => b.onclick = () => Drawer.ot(P.bloqueos[Number(b.dataset.bo)].ot));
     $$('[data-bd]', box).forEach(b => b.onclick = () => { const x = P.bloqueos[Number(b.dataset.bd)]; Bloqueos.desbloquear(x, x.o); });
     $('#jzOtro', box).onclick = () => this.cargarPara();
+    DiasOT.enlazar($('#jzDsrE', box), P.diasOT);
   },
 
   enviar(accion, datos, btn, msj) {
@@ -460,5 +466,103 @@ const Bloqueos = {
   enlazarVigentes(cont) {
     const l = Datos.bloqueosVigentes(App.M, Hora.ahora());
     $$('[data-dbl]', cont).forEach(b => b.onclick = () => { const x = l[Number(b.dataset.dbl)]; this.desbloquear(x, x.o); });
+  }
+};
+
+const DiasOT = {
+  SEM: ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'],
+  dia(d) { return this.SEM[d.getDay()] + ' ' + fmtFC(d).slice(0, 5); },
+  cubiertos() {
+    return Cola.mios().filter(x => (x.accion === 'justificarDia' || x.accion === 'registrarAvance') && x.datos.ot && x.datos.fecha).map(x => {
+      const d = Datos.parseFecha(String(x.datos.fecha).split('-').reverse().join('/'));
+      return d ? String(x.datos.ot).toUpperCase() + '|' + d.getTime() : '';
+    }).filter(Boolean);
+  },
+  pendientes(filtro) {
+    if (!App.M) return [];
+    const l = Datos.diasSinRegistro(App.M, Hora.ahora(), this.cubiertos());
+    return filtro ? l.filter(filtro) : l;
+  },
+  mios() {
+    const yo = Sesion.p && Sesion.p.operario;
+    return yo ? this.pendientes(h => h.o.operario === yo || h.operario === yo) : [];
+  },
+  deOT(o) { return o ? this.pendientes(h => h.ot === o.id) : []; },
+  fila(h, i, conOT) {
+    const ok = Bloqueos.puedeOperar(h.o);
+    const txt = h.otRel ? esc(h.operario) + ' avanzó en ' + h.otras.map(x => '<a href="#" data-dsv="' + esc(x.ot) + '">' + esc(x.ot) + '</a> <span class="num">' + fmtH(x.horas) + '</span>').join(', ') : h.motivo ? 'Justificación del operario ese día: ' + esc(h.motivo) : 'Sin registros de ' + esc(h.operario) + ' ese día';
+    return '<div class="jz-fila"><span class="dias num">' + this.dia(h.fecha) + '</span><span class="fb-txt"><b>' + (conOT ? esc(h.ot) + ' · ' : '') + 'Sin registro el ' + fmtFC(h.fecha) + '</b><small>' + txt + '</small><small class="faint">Hay avances el ' + this.dia(h.previo) + ' y el ' + this.dia(h.siguiente) + (conOT && h.o.operario ? ' · asignada a ' + esc(h.o.operario) : '') + '</small></span>' +
+      (ok ? '<span class="jz-acc">' + (h.otRel ? '<button class="btn sm pri" data-dsa="' + i + '">Avance en ' + esc(h.otRel) + '</button>' : '') + '<button class="btn sm" data-dsj="' + i + '">' + (h.otRel ? 'Otro motivo' : 'Justificar') + '</button></span>' : '') + '</div>';
+  },
+  seccion(lista, titulo, conOT, vacioTxt) {
+    const sug = lista.filter(h => h.otRel && Bloqueos.puedeOperar(h.o));
+    return '<h4 class="jz-h">' + titulo + ' <small>(' + lista.length + ')</small></h4>' +
+      (lista.length ? (sug.length > 1 ? '<div class="jz-bot jz-top"><button class="btn sm ds-todo" data-dstodo>' + ICON.ok + '<span>Aceptar ' + sug.length + ' sugerencias: avance en otra OT</span></button></div>' : '') + '<div class="lista">' + lista.map((h, i) => this.fila(h, i, conOT)).join('') + '</div>' : '<p class="muted">' + vacioTxt + '</p>');
+  },
+  enlazar(box, lista, alEnviar) {
+    $$('[data-dsa]', box).forEach(b => b.onclick = () => { this.aceptar([lista[Number(b.dataset.dsa)]]); if (alEnviar) alEnviar(); });
+    $$('[data-dsj]', box).forEach(b => b.onclick = () => this.justificar(lista[Number(b.dataset.dsj)], alEnviar));
+    $$('[data-dsv]', box).forEach(a => a.onclick = ev => { ev.preventDefault(); Modal.cerrar(); Drawer.ot(a.dataset.dsv); });
+    const t = $('[data-dstodo]', box);
+    if (t) t.onclick = () => { this.aceptar(lista.filter(h => h.otRel && Bloqueos.puedeOperar(h.o))); if (alEnviar) alEnviar(); };
+  },
+  datos(h, motivo, otRel, detalle) {
+    return { ot: h.ot, fecha: isoDia(h.fecha), motivo, otRel: otRel || '', detalle: detalle || '', operario: h.operario };
+  },
+  aceptar(l) {
+    l.forEach(h => Precarga.enviar('justificarDia', this.datos(h, Datos.DSR_OTRA_OT, h.otRel, ''), 'Día sin registro ' + h.ot + ' ' + fmtFC(h.fecha) + ' · avance en ' + h.otRel, { ok: r => r && r.duplicado ? '' : 'Día justificado: ' + h.ot + ' ' + fmtFC(h.fecha) }));
+    JornadaUI.refrescar();
+  },
+  justificar(h, alEnviar) {
+    const g = JornadaUI.motivosGrupos();
+    const otrasDia = h.otras.map(x => x.ot);
+    const ots = otrasDia.concat(App.M.ots.filter(o => !o.sinId && o.id !== h.ot && !otrasDia.includes(o.id) && (o.abierta || (o.ultimoTramo && o.ultimoTramo >= h.fecha))).sort((a, b) => (b.ultimoTramo || b.fecha || 0) - (a.ultimoTramo || a.fecha || 0)).map(o => o.id));
+    const descr = id => { const o = App.M.ots.find(x => x.id === id); const x = h.otras.find(z => z.ot === id); return id + (x ? ' · ' + fmtH(x.horas) + ' ese día' : '') + (o ? ' · ' + o.desc : ''); };
+    const fila = (t, l, tipo) => l.length ? '<div class="mot-g"><small>' + t + '</small><div class="chips" data-campo="dmot">' + l.map(m => '<button type="button" data-v="' + esc(m) + '" data-t="' + tipo + '" class="' + (m === (h.motivo || '') ? 'on' : '') + '">' + esc(m) + '</button>').join('') + '</div></div>' : '';
+    const sibs = this.pendientes(x => x.ot === h.ot && x.previo.getTime() === h.previo.getTime() && x.t !== h.t && !x.otRel);
+    const p = Modal.abrir('<h2>Día sin registro en ' + esc(h.ot) + '</h2><p class="muted">' + esc(h.o.desc || '') + '<br>No hay avance el <b>' + this.dia(h.fecha) + '</b>, entre los registros del ' + this.dia(h.previo) + ' y del ' + this.dia(h.siguiente) + '. Operario: <b>' + esc(h.operario) + '</b>.</p>' +
+      '<form id="fDsr" class="form" novalidate><div class="campo-f ancho"><span>¿Por qué no avanzó la OT ese día?</span>' +
+      fila('Avanzó otra OT', [Datos.DSR_OTRA_OT], 'otra') + fila('Parada de la OT', g.conOT, 'ot') + fila('Operario sin OT: tareas del dueño, ausencias', g.sinOT, 'sin') + fila('Otros', Datos.DSR_EXTRA, 'ext') + '</div>' +
+      '<label class="campo-f ancho" id="dsOTbox"' + (h.motivo === Datos.DSR_OTRA_OT ? '' : ' hidden') + '><span>OT en la que se avanzó</span><select id="dsOT"><option value="">Elegí la OT…</option>' + ots.map(id => '<option value="' + esc(id) + '"' + (id === h.otRel ? ' selected' : '') + '>' + esc(descr(id)).slice(0, 110) + '</option>').join('') + '</select><a href="#" id="dsVer" class="nota">Ver la OT elegida</a></label>' +
+      '<label class="campo-f ancho"><span>Detalle</span><textarea id="dsDet" rows="2" maxlength="300" placeholder="Ej.: se priorizó la reparación del camión"></textarea></label>' +
+      (sibs.length ? '<label class="chk ancho ds-todos"><input type="checkbox" id="dsTodos"><span>Aplicar también a los otros ' + sibs.length + ' días de este salto sin avance en otra OT (' + sibs.map(x => this.dia(x.fecha)).reverse().join(', ') + ')</span></label>' : '') +
+      '<div class="acciones ancho"><button type="button" class="btn ghost" id="dsNo">Cancelar</button><button class="btn pri" id="dsOk">' + ICON.ok + 'Guardar justificación</button></div></form>');
+    let tipo = h.motivo === Datos.DSR_OTRA_OT ? 'otra' : (($('.chips[data-campo="dmot"] button.on', p) || {}).dataset || {}).t || '';
+    $$('.chips[data-campo="dmot"] button', p).forEach(b => b.onclick = () => {
+      $$('.chips[data-campo="dmot"] button', p).forEach(x => x.classList.toggle('on', x === b));
+      tipo = b.dataset.t;
+      $('#dsOTbox', p).hidden = tipo !== 'otra';
+    });
+    $('#dsVer', p).onclick = ev => { ev.preventDefault(); const v = $('#dsOT', p).value; if (v) { Modal.cerrar(); Drawer.ot(v); } };
+    $('#dsNo', p).onclick = () => Modal.cerrar();
+    $('#fDsr', p).onsubmit = ev => {
+      ev.preventDefault();
+      const b = $('.chips[data-campo="dmot"] button.on', p);
+      if (!b) { toast('Elegí el motivo', 'warn'); return; }
+      const otRel = tipo === 'otra' ? $('#dsOT', p).value : '';
+      if (tipo === 'otra' && !otRel) { toast('Elegí la OT en la que se avanzó', 'warn'); return; }
+      const det = $('#dsDet', p).value.trim();
+      if (tipo === 'sin' && det.length < 3) { toast('Agregá un detalle breve', 'warn'); return; }
+      const dias = [h].concat($('#dsTodos', p) && $('#dsTodos', p).checked ? sibs : []);
+      dias.forEach(x => Precarga.enviar('justificarDia', this.datos(x, b.dataset.v, otRel, det), 'Día sin registro ' + x.ot + ' ' + fmtFC(x.fecha) + ' · ' + b.dataset.v + (otRel ? ' ' + otRel : ''), { ok: r => r && r.duplicado ? '' : 'Día justificado: ' + x.ot + ' ' + fmtFC(x.fecha) }));
+      Modal.cerrar();
+      JornadaUI.refrescar();
+      if (alEnviar) alEnviar();
+    };
+  },
+  seccionDrawer(o) {
+    if (!o || o.sinId) return '';
+    const l = this.deOT(o);
+    const hechos = [...App.M.diasJustificados.values()].filter(x => x.ot === o.id).sort((a, b) => b.fecha - a.fecha).slice(0, 10);
+    if (!l.length && !hechos.length) return '';
+    let h = '<div id="drDsr">' + this.seccion(l, 'Días sin registro', false, 'Sin días pendientes de justificar.') + '</div>';
+    if (hechos.length) h += '<ul class="blq-lista">' + hechos.map(x => '<li><b>' + this.dia(x.fecha) + ' · ' + esc(x.motivo) + '</b>' + (x.otRel ? '<span><a href="#" data-dsv="' + esc(x.otRel) + '">' + esc(x.otRel) + '</a></span>' : '') + '<small>' + esc([x.operario, x.detalle, 'cargó ' + x.registro].filter(Boolean).join(' · ')) + '</small></li>').join('') + '</ul>';
+    return h;
+  },
+  enlazarDrawer(o) {
+    const box = $('#drawer');
+    if (!box || !$('#drDsr', box)) return;
+    const l = this.deOT(o);
+    this.enlazar(box, l, () => setTimeout(() => { if ($('#drawer.on')) Drawer.ot(o.id); }, 50));
   }
 };

@@ -645,6 +645,7 @@ const Drawer = {
       html += '<h4>Pasos <small class="muted">' + nT + ' de ' + o.pasos.length + ' terminados</small></h4>' + (nT === o.pasos.length && o.abierta ? '<p class="pz-listo">Todos los pasos están terminados: la OT queda lista para que el encargado la cierre.</p>' : '') + PasosUI.panel(o, '', Sesion.p ? Sesion.p.operario : '');
     }
     html += Bloqueos.seccionDrawer(o);
+    html += DiasOT.seccionDrawer(o);
     html += '<div class="dr-res"><div><b class="num">' + fmt1(hh) + '</b><span>horas-hombre</span></div><div><b class="num">' + regs.length + '</b><span>tramos</span></div><div><b class="num">' +
       (regs.length ? Math.max(1, Math.round(((regs[regs.length - 1].fecha || 0) - (regs[0].fecha || 0)) / DIA) + 1) : 0) + '</b><span>días con avance</span></div></div>';
     if (regs.length && puede('ver.registros')) {
@@ -668,6 +669,7 @@ const Drawer = {
     const io = $('#drInfOT');
     if (io) io.onclick = () => DocOT.informe(o);
     Bloqueos.enlazarDrawer(o);
+    DiasOT.enlazarDrawer(o);
   }
 };
 

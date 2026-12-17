@@ -126,7 +126,7 @@ const VTrabajo = {
       $('#misPasos').innerHTML = mp.length ? mp.map(({ x, o }, i) => {
         const av = Datos.avisoPaso(o, x);
         return '<button class="fila-b" data-ot="' + esc(o.id) + '" data-paso="' + esc(x.id) + '" style="--i:' + i + '"><span class="dias num" style="background:' + (x.estado === 'En curso' ? 'var(--accent-soft)' : '') + '">' + x.etapa + '</span><span class="fb-txt"><b>' + esc(x.tarea) + ' · ' + esc(o.id) + '</b><small>' + esc(o.desc) + '</small>' +
-          '<small class="' + (av ? 'txt-warn' : 'faint') + '">' + (av ? '⚠ ' + esc(av) : esc([x.maquina && Datos.clave(x.maquina) !== 'ninguna' ? x.maquina : '', x.estado, x.horas ? fmt1(x.horas) + ' h' : ''].filter(Boolean).join(' · '))) + '</small></span><span class="fb-chips">' + chipCrit(o.criticidad) + '</span></button>';
+          '<small class="' + (av ? 'txt-warn' : 'faint') + '">' + (av ? '⚠ ' + esc(av) : esc([x.maquina && !Datos.sinMaq(x.maquina) ? x.maquina : '', x.estado, x.horas ? fmt1(x.horas) + ' h' : ''].filter(Boolean).join(' · '))) + '</small></span><span class="fb-chips">' + chipCrit(o.criticidad) + '</span></button>';
       }).join('') : vacio(yo ? 'No tenés pasos pendientes' : 'Tu usuario no tiene operario vinculado');
       $$('#misPasos .fila-b').forEach(b => b.onclick = () => VTrabajo.usarPaso(b.dataset.ot, b.dataset.paso));
     }
@@ -137,7 +137,7 @@ const VTrabajo = {
     }
     if ($('#misRegs')) {
       const pend = Cola.mios().filter(x => x.accion === 'registrarAvance').reverse().map((x, i) => '<button class="fila-b pendiente" data-cola="1" style="--i:' + i + '"><span class="dias num ' + (x.estado === 'error' ? 'mal' : 'warn') + '">' + (x.estado === 'error' ? '!' : '⏳') + '</span><span class="fb-txt"><b>' + esc(x.resumen) + '</b><small>' + esc(x.datos.avance) + '</small><small class="' + (x.estado === 'error' ? 'txt-mal' : 'faint') + '">' + (x.estado === 'error' ? esc(x.error) : 'Pendiente de envío') + '</small></span></button>').join('');
-      const enviados = mios.slice(0, 15).map((r, i) => '<button class="fila-b" data-ot="' + esc(r.ot) + '" style="--i:' + i + '"><span class="dias num">' + fmt1(r.horas) + 'h</span><span class="fb-txt"><b>' + esc(r.ot) + ' · ' + fmtFC(r.fecha) + '</b><small>' + esc(r.avance) + '</small><small class="faint">' + fmtHora(r.ini) + '–' + fmtHora(r.fin) + ' · ' + esc(r.maquina) + ' · ' + esc(r.motivo) + '</small></span></button>').join('');
+      const enviados = mios.slice(0, 15).map((r, i) => '<button class="fila-b" data-ot="' + esc(r.ot) + '" style="--i:' + i + '"><span class="dias num">' + fmt1(r.horas) + 'h</span><span class="fb-txt"><b>' + esc(r.ot) + ' · ' + fmtFC(r.fecha) + '</b><small>' + esc(r.avance) + '</small><small class="faint">' + fmtHora(r.ini) + '–' + fmtHora(r.fin) + ' · ' + esc(r.maquina || Datos.SIN_MAQ) + ' · ' + esc(r.motivo) + '</small></span></button>').join('');
       $('#misRegs').innerHTML = pend + enviados || vacio('Todavía no hay registros tuyos');
       $$('#misRegs .fila-b[data-ot]').forEach(b => b.onclick = () => Drawer.ot(b.dataset.ot));
       $$('#misRegs .fila-b[data-cola]').forEach(b => b.onclick = () => Cola.modal());
@@ -193,7 +193,7 @@ const VTrabajo = {
       '<label class="campo-f"><span>Fecha</span><input type="date" id="avFecha" value="' + isoDia(hoy0()) + '" max="' + isoDia(hoy0()) + '" required></label>' +
       '<div class="campo-f"><span>Horario</span><div class="horas"><input type="time" id="avIni" value="' + esc(ult.ini || '06:00') + '" required><span>→</span><input type="time" id="avFin" value="' + esc(ult.fin || '14:00') + '" required><b class="num" id="avDur"></b></div>' +
         '<div class="chips mini" id="avAtajos">' + atajosU.map(h => '<button type="button" data-h="' + h + '"' + (jo && (h === hm(jo.ini) || h === hm(jo.fin)) ? ' class="jor-h" title="Tu jornada"' : '') + '>' + h + '</button>').join('') + '</div></div>' +
-      '<div class="campo-f ancho"><span>Máquina usada</span>' + chips('maquina', F.maquinas, ult.maquina) + '</div>' +
+      '<div class="campo-f ancho"><span>Máquina usada</span>' + chips('maquina', [Datos.SIN_MAQ].concat(F.maquinas), Datos.sinMaq(ult.maquina) ? Datos.SIN_MAQ : ult.maquina) + '</div>' +
       '<div class="campo-f"><span>Lugar</span>' + chips('lugar', ['Taller Cevil', 'Taller YB'], ult.lugar || 'Taller Cevil') + '</div>' +
       '<label class="campo-f"><span>Motivo de parada</span><select id="avMotivo" required><option value="">¿Por qué paraste?</option>' + Object.keys(grupos).map(g => '<optgroup label="' + esc(g) + '">' + grupos[g].map(m => '<option value="' + esc(m) + '">' + esc(Datos.limpio(m) === 'Paso termiando' ? 'Paso terminado' : m) + '</option>').join('') + '</optgroup>').join('') + '</select></label>' +
       '<label class="campo-f ancho"><span>¿Qué hiciste?</span><textarea id="avTxt" rows="3" maxlength="500" placeholder="Ej.: Se mecaniza chavetero del eje" required></textarea><button type="button" class="btn ghost sm" id="avRepetir" hidden>Repetir el último avance de esta OT</button></label>' +
@@ -237,7 +237,7 @@ const VTrabajo = {
         paso: $('#avPaso', f) ? $('#avPaso', f).value : ''
       };
       if (todos) { datos.operario = this.op(); if (!datos.operario) { toast('Elegí el operario', 'warn'); return; } }
-      const falta = !datos.ot ? 'Elegí la OT' : !datos.maquina ? 'Elegí la máquina usada' : !datos.motivo ? 'Elegí el motivo de parada' : datos.avance.length < 3 ? 'Describí lo que hiciste' : '';
+      const falta = !datos.ot ? 'Elegí la OT' : !datos.maquina ? 'Elegí la máquina usada o «Sin máquina»' : !datos.motivo ? 'Elegí el motivo de parada' : datos.avance.length < 3 ? 'Describí lo que hiciste' : '';
       if (falta) { toast(falta, 'warn'); return; }
       FormBorrador.borrar(claveB);
       f.dataset.sucio = '';

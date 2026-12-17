@@ -129,7 +129,7 @@ const Crono = {
       '<div class="cr-inicio">' +
         '<label class="campo-f ancho"><span>¿En qué OT vas a trabajar?</span><select id="crOT">' + VTrabajo.opcionesOT(true) + '</select><small id="crOTinfo" class="muted"></small></label>' +
         '<div class="ancho" id="crPasoBox"></div>' +
-        '<div class="campo-f ancho"><span>Máquina</span>' + this.chips('crMaq', F.maquinas, ult.maquina) + '</div>' +
+        '<div class="campo-f ancho"><span>Máquina</span>' + this.chips('crMaq', this.maqs(), this.maqAct(ult.maquina)) + '</div>' +
         '<div class="campo-f ancho"><span>Lugar</span>' + this.chips('crLug', ['Taller Cevil', 'Taller YB'], ult.lugar || 'Taller Cevil') + '</div>' +
         '<button class="cr-play" id="crIniciar" aria-label="Iniciar"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><span>Iniciar</span></button>' +
       '</div>';
@@ -146,7 +146,7 @@ const Crono = {
       const maq = this.elegido('crMaq');
       const lug = this.elegido('crLug');
       if (!ot) { toast('Elegí la OT', 'warn'); return; }
-      if (!maq) { toast('Elegí la máquina', 'warn'); return; }
+      if (!maq) { toast('Elegí la máquina o «Sin máquina»', 'warn'); return; }
       const opSel = VTrabajo.op();
       if (!opSel) { toast('Elegí el operario', 'warn'); return; }
       const paso = $('#crPaso') ? $('#crPaso').value : '';
@@ -166,7 +166,7 @@ const Crono = {
       '<div class="cr-activo ' + (corriendo ? 'corre' : 'pausa') + '">' +
         '<div class="cr-reloj"><svg viewBox="0 0 220 220" aria-hidden="true"><circle class="cr-pista" cx="110" cy="110" r="96"/><circle class="cr-seg" cx="110" cy="110" r="96" id="crArco"/><circle class="cr-orbita" cx="110" cy="110" r="106"/></svg>' +
           '<div class="cr-centro"><small>' + (corriendo ? 'Trabajando' : 'En pausa') + '</small><b class="num" id="crTiempo">' + this.dur(Hora.ahora() - desde) + '</b><span>' + (corriendo ? 'desde las ' : 'parado desde las ') + this.hhmm(desde) + '</span></div></div>' +
-        '<div class="cr-info">' + (e.operario ? '<small class="cr-de">Cronómetro de <b>' + esc(e.operario) + '</b></small>' : '') + '<b class="num">' + esc(e.ot) + '</b><p>' + esc(o ? o.desc : '') + '</p><div class="cr-tags">' + (px ? chip('Paso ' + px.etapa + ': ' + px.tarea, 'var(--accent)') : '') + chip(e.maquina, Graficos.T().serie[2]) + chip(e.lugar, Graficos.T().serie[0]) + (corriendo ? '' : chip('Motivo: ' + e.motivoPausa, Graficos.T().motivo.Incidencia)) + '</div></div>' +
+        '<div class="cr-info">' + (e.operario ? '<small class="cr-de">Cronómetro de <b>' + esc(e.operario) + '</b></small>' : '') + '<b class="num">' + esc(e.ot) + '</b><p>' + esc(o ? o.desc : '') + '</p><div class="cr-tags">' + (px ? chip('Paso ' + px.etapa + ': ' + px.tarea, 'var(--accent)') : '') + chip(this.maqAct(e.maquina), Graficos.T().serie[2]) + chip(e.lugar, Graficos.T().serie[0]) + (corriendo ? '' : chip('Motivo: ' + e.motivoPausa, Graficos.T().motivo.Incidencia)) + '</div></div>' +
         '<div class="cr-botones">' +
           (corriendo
             ? '<button class="btn grande warn-b" id="crPausa">' + this.ico('pausa') + 'Pausa / parada</button><button class="btn grande" id="crCambiar">' + this.ico('cambiar') + 'Cambiar de OT</button><button class="btn pri grande" id="crFin">' + this.ico('fin') + 'Finalizar</button>'
@@ -239,7 +239,7 @@ const Crono = {
       '<label class="campo-f ancho"><span>¿Qué hiciste en este tramo?</span><textarea id="pTxt" rows="3" maxlength="500" required></textarea>' +
         (this.ultimoAvance(e.ot) ? '<button type="button" class="btn ghost sm" id="pRep">Usar el último avance: «' + esc(this.ultimoAvance(e.ot).slice(0, 40)) + '…»</button>' : '') + '</label>' +
       (modo === 'pausa' && conPausa ? '<label class="campo-f ancho"><span>Qué falta o qué pasó</span><input id="pDet" maxlength="200" placeholder="Ej.: falta rodamiento 6205 · me pidieron cargar el camión"></label>' : '') +
-      '<div class="campo-f ancho"><span>Máquina usada</span>' + this.chips('pMaq', App.M.form.maquinas, e.maquina) + '</div>' +
+      '<div class="campo-f ancho"><span>Máquina usada</span>' + this.chips('pMaq', this.maqs(), this.maqAct(e.maquina)) + '</div>' +
       '<label class="campo-f"><span>Hora de fin</span><input type="time" id="pFin" value="' + this.hhmm(finDef) + '" required></label>' +
       (modo === 'cambiar' ? '<label class="campo-f ancho"><span>Nueva OT</span><select id="pOT">' + VTrabajo.opcionesOT(true) + '</select></label>' : '') +
       '<div class="acciones ancho"><button class="btn pri grande" id="pOk">' + ICON.ok + (modo === 'cambiar' ? 'Guardar y cambiar' : 'Guardar tramo') + '</button></div></form>', 'ancho');
@@ -288,7 +288,7 @@ const Crono = {
 
   modalOtraOT(e) {
     const p = Modal.abrir('<h2>Empezar otra OT</h2><form id="fOtra" class="form" novalidate><label class="campo-f ancho"><span>OT</span><select id="oOT">' + VTrabajo.opcionesOT(true) + '</select></label><div class="ancho" id="oPasoBox"></div>' +
-      '<div class="campo-f ancho"><span>Máquina</span>' + this.chips('oMaq', App.M.form.maquinas, e.maquina) + '</div>' +
+      '<div class="campo-f ancho"><span>Máquina</span>' + this.chips('oMaq', this.maqs(), this.maqAct(e.maquina)) + '</div>' +
       '<div class="acciones ancho"><button class="btn pri grande">' + this.ico('play') + 'Iniciar</button></div></form>');
     this.enlazarChips(p);
     $('#oOT', p).onchange = () => {
@@ -325,13 +325,16 @@ const Crono = {
     const fijar = () => {
       const x = (o.pasos || []).find(z => z.id === s.value);
       if (!x || !x.maquina) return;
-      const b = $$('.chips[data-campo="' + idChips + '"] button', raiz || this.cont).find(z => z.dataset.v === x.maquina);
+      const v = Datos.sinMaq(x.maquina) ? Datos.SIN_MAQ : x.maquina;
+      const b = $$('.chips[data-campo="' + idChips + '"] button', raiz || this.cont).find(z => z.dataset.v === v);
       if (b) $$('button', b.parentNode).forEach(z => z.classList.toggle('on', z === b));
     };
     s.addEventListener('change', fijar);
     fijar();
   },
 
+  maqs() { return [Datos.SIN_MAQ].concat(App.M.form.maquinas); },
+  maqAct(m) { return Datos.sinMaq(m) ? Datos.SIN_MAQ : m; },
   chips(id, lista, actual) {
     return '<div class="chips" data-campo="' + id + '">' + lista.map(x => '<button type="button" class="' + (x === actual ? 'on' : '') + '" data-v="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>';
   },
